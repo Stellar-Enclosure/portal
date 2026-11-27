@@ -14,7 +14,9 @@ export async function preparePermissionBuild() {
   await mkdir(generated, {recursive: true})
   if (!process.env.PAC_SDK_DIR) {
     const sdk = resolve(generated, 'web-sdk')
-    const git = args => execFileSync('git', args, {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']}).trim()
+    const ca = process.env.INTERNAL_CA_CRT ?? process.env.NPM_CONFIG_CAFILE
+    const tls = ca ? ['-c', 'http.sslCAInfo=' + ca] : []
+    const git = args => execFileSync('git', [...tls, ...args], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']}).trim()
     try { await stat(resolve(sdk, '.git')) }
     catch {
       await mkdir(sdk)
