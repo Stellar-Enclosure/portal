@@ -1,3 +1,4 @@
+import {runtimeOAuthConfig} from '../runtimeConfig'
 import {createPublicOAuthClient, type PublicOAuthClientOptions, type PublicOAuthIdentity,
   type PublicOAuthRegistration} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import {useSyncExternalStore} from 'react'
@@ -104,7 +105,7 @@ export function createPortalAuth(configText: string | undefined, origin: string,
   }
 }
 
-export const portalAuth = createPortalAuth(import.meta.env.VITE_PORTAL_OAUTH_CONFIG, window.location.origin,
+export const portalAuth = createPortalAuth(runtimeOAuthConfig(import.meta.env.VITE_PORTAL_OAUTH_CONFIG), window.location.origin,
   import.meta.env.BASE_URL, { replaceLocation: url => window.history.replaceState(window.history.state, '', url) })
 
 export const usePortalSession = () => useSyncExternalStore(portalAuth.subscribe, portalAuth.getSnapshot)
