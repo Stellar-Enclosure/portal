@@ -292,7 +292,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
                 <div style={{ padding: 12 }}>
                   <Typography.Text type="secondary">
                     {activeCatalog?.status === 'denied'
-                      ? '暂无该应用菜单权限'
+                      ? '请先在右侧完成应用授权，或确认当前账号拥有该应用菜单权限'
                       : activeCatalog?.status === 'failed'
                         ? '应用目录加载失败'
                         : '正在初始化应用授权与菜单…'}

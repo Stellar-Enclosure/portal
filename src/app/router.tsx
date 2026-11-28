@@ -1,6 +1,7 @@
 import { Button, Card, Result, Space, Typography } from 'antd'
 import { useEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { relayPublicOAuthPopupCode } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import {usePortalApplications} from '../auth/portalApplications'
 import { PORTAL_CALLBACK_ROUTE, portalAuth, usePortalSession } from '../auth/portalAuth'
 import { standaloneEntry } from '../manifest/loader'
@@ -47,6 +48,42 @@ const OAuthCallbackPage = () => {
   return (
     <Result status={failed ? 'error' : 'info'} title={failed ? '无法完成登录' : '正在验证登录'}
       extra={failed && <Button type="primary" onClick={() => void portalAuth.login('/')}>重新登录</Button>} />
+  )
+}
+
+const PORTAL_CHILD_POPUP_ROUTE = '/auth/oidc/child-popup/:platformKey/:registrationId'
+const REGISTRATION_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/
+
+const ChildOAuthPopupCallbackPage = () => {
+  const { platformKey, registrationId } = useParams()
+  const [status, setStatus] = useState<'pending' | 'done' | 'failed'>('pending')
+  const relayedRef = useRef<string | undefined>(undefined)
+
+  useEffect(() => {
+    const href = window.location.href
+    if (relayedRef.current === href) return
+    relayedRef.current = href
+    if (!isPlatformKey(platformKey) || !registrationId || !REGISTRATION_ID_PATTERN.test(registrationId)) {
+      setStatus('failed')
+      return
+    }
+    try {
+      const expected = new URL(
+        `${import.meta.env.BASE_URL}auth/oidc/child-popup/${encodeURIComponent(platformKey)}/${encodeURIComponent(registrationId)}`,
+        window.location.origin,
+      ).href
+      relayPublicOAuthPopupCode(expected, window)
+      setStatus('done')
+    } catch {
+      setStatus('failed')
+    }
+  }, [platformKey, registrationId])
+
+  return (
+    <Result
+      status={status === 'failed' ? 'error' : status === 'done' ? 'success' : 'info'}
+      title={status === 'failed' ? '应用授权回调无效' : status === 'done' ? '应用授权完成，窗口将自动关闭' : '正在完成应用授权'}
+    />
   )
 }
 
@@ -129,7 +166,7 @@ const WorkbenchStageRouter = () => {
     <PortalLayout>
       {resolved.kind === 'home' && <PortalHomePage allowedPlatformKeys={applications.isError ? [] : applications.data ?? []} scope={session.sessionKey} />}
       {isAgentView && <AgentPage hasSession={hasSession} />}
-      {resolved.kind === 'app-workbench' && applications.data?.includes(resolved.platformKey) && !applications.isError && <AppWorkbenchOverview platformKey={resolved.platformKey} />}
+      {resolved.kind === 'app-workbench' && applications.data?.includes(resolved.platformKey) && !applications.isError && workbench.catalogs[resolved.platformKey]?.status === 'ready' && <AppWorkbenchOverview platformKey={resolved.platformKey} />}
       {resolved.kind === 'not-found' && (
         <Result status="404" title="页面不存在" subTitle="请从左侧平台菜单进入页面。" />
       )}
@@ -151,7 +188,8 @@ const WorkbenchStageRouter = () => {
         const isCurrentAppPage = resolved.kind === 'app-page' && resolved.platformKey === appKey
         const isCurrentWorkbench = resolved.kind === 'app-workbench' && resolved.platformKey === appKey
         const isAgentYaoguang = isAgentView && appKey === 'yaoguang'
-        const isVisible = isCurrentAppPage || isAgentYaoguang
+        const isWorkbenchPendingAuth = isCurrentWorkbench && workbench.catalogs[appKey]?.status !== 'ready'
+        const isVisible = isCurrentAppPage || isAgentYaoguang || isWorkbenchPendingAuth
         const activeTabForApp =
           workbench.state.tabs.find((tab) => tab.appId === appKey && tab.tabKey === workbench.state.activeTabKey) ??
           workbench.state.tabs.find((tab) => tab.appId === appKey && !tab.isWorkbench)
@@ -197,6 +235,7 @@ export const PortalRouter = () => {
   const routes = (
     <Routes>
       <Route path={PORTAL_CALLBACK_ROUTE} element={<OAuthCallbackPage />} />
+      <Route path={PORTAL_CHILD_POPUP_ROUTE} element={<ChildOAuthPopupCallbackPage />} />
       <Route path="/standalone/:platformKey" element={<RequirePortalSession><StandaloneRedirectPage /></RequirePortalSession>} />
       <Route path="*" element={<RequirePortalSession><WorkbenchStageRouter /></RequirePortalSession>} />
     </Routes>
