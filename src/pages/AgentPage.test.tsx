@@ -34,7 +34,10 @@ vi.mock('../auth/portalAuth', async (importOriginal) => {
   }
   return {
     ...actual,
-    portalAuth: { login: vi.fn(), logout: vi.fn(), completeRedirect: vi.fn() },
+    portalAuth: { login: vi.fn(), logout: vi.fn(), completeRedirect: vi.fn(), loadApplications: vi.fn().mockImplementation(async () => ({
+      tenantId:'101',subject:'person',expiresAt:new Date(Date.now()+60000).toISOString(),
+      applications:['tianshu','yuheng','yaoguang'].map(applicationCode=>({applicationCode})),
+    })) },
     usePortalSession: () => useSyncExternalStore(subscribe, mockState.read),
   }
 })
@@ -309,12 +312,12 @@ describe('AgentPage (Step 23)', () => {
     expect(await screen.findByTestId('wujie-host-yuheng')).toBeInTheDocument()
   })
 
-  it('degrades unauthorized/denied routes while keeping configured deep links accessible and prompting on anonymous session', async () => {
+  it('redirects an anonymous Agent route before mounting the assistant', async () => {
     mockState.read.mockReturnValue(anonymousSession)
     renderPortalAt('/agent')
 
-    expect(await screen.findByTestId('agent-page')).toBeInTheDocument()
-    expect(screen.getByText(/登录后可使用/)).toBeInTheDocument()
+    expect(await screen.findByText('正在前往统一身份登录')).toBeInTheDocument()
+    expect(screen.queryByTestId('agent-page')).not.toBeInTheDocument()
     expect(screen.queryByTestId('wujie-host-yaoguang')).not.toBeInTheDocument()
   })
 })

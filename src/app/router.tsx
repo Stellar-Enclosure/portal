@@ -1,6 +1,7 @@
 import { Button, Card, Result, Space, Typography } from 'antd'
-import { useEffect, useState } from 'react'
-import { Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState, type PropsWithChildren } from 'react'
+import { Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import {usePortalApplications} from '../auth/portalApplications'
 import { PORTAL_CALLBACK_ROUTE, portalAuth, usePortalSession } from '../auth/portalAuth'
 import { standaloneEntry } from '../manifest/loader'
 import { isPlatformKey, type PlatformKey } from '../manifest/types'
@@ -44,10 +45,25 @@ const OAuthCallbackPage = () => {
     }
   }, [callback, navigate])
   return (
-    <PortalLayout>
-      <Result status={failed ? 'error' : 'info'} title={failed ? '无法完成登录' : '正在验证登录'} />
-    </PortalLayout>
+    <Result status={failed ? 'error' : 'info'} title={failed ? '无法完成登录' : '正在验证登录'}
+      extra={failed && <Button type="primary" onClick={() => void portalAuth.login('/')}>重新登录</Button>} />
   )
+}
+
+const RequirePortalSession = ({children}: PropsWithChildren) => {
+  const session = usePortalSession()
+  const location = useLocation()
+  const attempted = useRef(false)
+  const returnTo = location.pathname
+  useEffect(() => {
+    if (session.identity || session.pending || session.error || attempted.current) return
+    attempted.current = true
+    void portalAuth.login(returnTo)
+  }, [session.identity, session.pending, session.error, returnTo])
+  if (session.identity && !session.pending) return children
+  return <Result status={session.error ? 'error' : 'info'}
+    title={session.error ? '无法完成登录' : '正在前往统一身份登录'}
+    extra={session.error && <Button type="primary" onClick={() => void portalAuth.login(returnTo)}>重新登录</Button>} />
 }
 
 const AppWorkbenchOverview = ({ platformKey }: { readonly platformKey: PlatformKey }) => {
@@ -93,6 +109,7 @@ const AppWorkbenchOverview = ({ platformKey }: { readonly platformKey: PlatformK
 const WorkbenchStageRouter = () => {
   const session = usePortalSession()
   const workbench = useOptionalWorkbenchNavigation()!
+  const applications = usePortalApplications()
   const resolved = workbench.resolvedLocation
 
   const activePlatformKey =
@@ -110,9 +127,9 @@ const WorkbenchStageRouter = () => {
 
   return (
     <PortalLayout>
-      {resolved.kind === 'home' && <PortalHomePage />}
+      {resolved.kind === 'home' && <PortalHomePage allowedPlatformKeys={applications.isError ? [] : applications.data ?? []} scope={session.sessionKey} />}
       {isAgentView && <AgentPage hasSession={hasSession} />}
-      {resolved.kind === 'app-workbench' && <AppWorkbenchOverview platformKey={resolved.platformKey} />}
+      {resolved.kind === 'app-workbench' && applications.data?.includes(resolved.platformKey) && !applications.isError && <AppWorkbenchOverview platformKey={resolved.platformKey} />}
       {resolved.kind === 'not-found' && (
         <Result status="404" title="页面不存在" subTitle="请从左侧平台菜单进入页面。" />
       )}
@@ -123,8 +140,14 @@ const WorkbenchStageRouter = () => {
           extra={standaloneEntry(activePlatformKey) && <a href={standaloneEntry(activePlatformKey)}>独立打开</a>}
         />
       )}
-      {hasSession && effectiveMountedApps.map((appKey) => {
-        if (!isPlatformKey(appKey)) return null
+      {activePlatformKey && applications.isSuccess && !applications.data?.includes(activePlatformKey) && (
+        <Result status="403" title="当前账号无权访问此应用" />
+      )}
+      {activePlatformKey && applications.isPending && <Result status="info" title="正在加载应用权限" />}
+      {applications.isError && <Result status="error" title="应用权限加载失败"
+        extra={<Button onClick={() => void applications.refetch()}>重试</Button>} />}
+      {hasSession && !applications.isError && effectiveMountedApps.map((appKey) => {
+        if (!isPlatformKey(appKey) || !applications.data?.includes(appKey)) return null
         const isCurrentAppPage = resolved.kind === 'app-page' && resolved.platformKey === appKey
         const isCurrentWorkbench = resolved.kind === 'app-workbench' && resolved.platformKey === appKey
         const isAgentYaoguang = isAgentView && appKey === 'yaoguang'
@@ -174,8 +197,8 @@ export const PortalRouter = () => {
   const routes = (
     <Routes>
       <Route path={PORTAL_CALLBACK_ROUTE} element={<OAuthCallbackPage />} />
-      <Route path="/standalone/:platformKey" element={<StandaloneRedirectPage />} />
-      <Route path="*" element={<WorkbenchStageRouter />} />
+      <Route path="/standalone/:platformKey" element={<RequirePortalSession><StandaloneRedirectPage /></RequirePortalSession>} />
+      <Route path="*" element={<RequirePortalSession><WorkbenchStageRouter /></RequirePortalSession>} />
     </Routes>
   )
   if (existing) {

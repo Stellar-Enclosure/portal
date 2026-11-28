@@ -4,6 +4,7 @@ import type { MenuProps } from 'antd'
 import { useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react'
 import { useLocation } from 'react-router-dom'
 import type { AppPageDescriptor } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import {usePortalApplications} from '../auth/portalApplications'
 import { portalAuth, usePortalSession } from '../auth/portalAuth'
 import { standaloneEntry } from '../manifest/loader'
 import type { PlatformKey } from '../manifest/types'
@@ -69,6 +70,7 @@ const buildAppSidebarItems = (
 function PortalShellInner({ children }: PropsWithChildren) {
   const session = usePortalSession()
   const user = session.identity
+  const applications = usePortalApplications()
   const location = useLocation()
   const screens = Grid.useBreakpoint()
   const workbench = useOptionalWorkbenchNavigation()!
@@ -125,25 +127,17 @@ function PortalShellInner({ children }: PropsWithChildren) {
         { key: 'logout', label: '退出当前门户', icon: <LogoutOutlined />, onClick: () => signOut(false) },
         { key: 'sso-logout', label: '统一退出（SSO）', icon: <LogoutOutlined />, onClick: () => signOut(true) },
       ]
-    : [
-        {
-          key: 'login',
-          label: '登录',
-          icon: <LoginOutlined />,
-          disabled: session.pending || !session.tenantId,
-          onClick: () => signIn(),
-        },
-        ...tenantChoices,
-      ]
+    : []
 
   const approvedPlatforms = useMemo(
     () =>
       PORTAL_PLATFORM_ITEMS.filter(
         (item) =>
+          !applications.isError && applications.data?.includes(item.key) &&
           resources.some((resource) => resource.key === item.resourceKey && resource.access === 'PUBLIC') &&
           Boolean(standaloneEntry(item.key)),
       ),
-    [],
+    [applications.data, applications.isError],
   )
 
   const filteredByDomain = useMemo(() => {
@@ -208,11 +202,18 @@ function PortalShellInner({ children }: PropsWithChildren) {
             </Typography.Text>
           </div>
           <div className="portal-brandbar-right">
-            <Dropdown menu={{ items: userMenuItems }} trigger={['click']}>
-              <Button type="text" aria-label="用户菜单" icon={user ? <UserOutlined /> : <LoginOutlined />}>
-                {user ? `${user.subject} · 租户 ${user.tenantId}` : session.pending ? '正在授权…' : '登录'}
+            {user ? (
+              <Dropdown menu={{ items: userMenuItems }} trigger={['click']}>
+                <Button type="text" aria-label="用户菜单" icon={<UserOutlined aria-hidden="true" />}>
+                  {user.displayName ?? user.username ?? '当前用户'}
+                </Button>
+              </Dropdown>
+            ) : (
+              <Button type="text" loading={session.pending} disabled={!session.tenantId}
+                icon={<LoginOutlined aria-hidden="true" />} onClick={() => signIn()}>
+                {session.pending ? '正在授权…' : '登录'}
               </Button>
-            </Dropdown>
+            )}
           </div>
         </header>
 
@@ -328,8 +329,14 @@ function PortalShellInner({ children }: PropsWithChildren) {
           allowClear
           style={{ marginBottom: 16 }}
         />
-        {filteredByDomain.length === 0 ? (
-          <Typography.Text type="secondary">没有匹配的应用或业务域</Typography.Text>
+        {applications.isPending ? (
+          <Typography.Text role="status">正在加载应用权限…</Typography.Text>
+        ) : applications.isError ? (
+          <Alert type="error" title="应用权限加载失败" action={
+            <Button onClick={() => void applications.refetch()}>重试</Button>
+          } />
+        ) : filteredByDomain.length === 0 ? (
+          <Typography.Text type="secondary">{drawerSearch ? '没有匹配的应用或业务域' : '当前账号暂无可访问的应用'}</Typography.Text>
         ) : (
           <div role="menu" aria-label="应用业务域列表" className="portal-launcher-domains">
             {filteredByDomain.map((group) => (

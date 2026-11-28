@@ -107,7 +107,7 @@ export const AuthorizedChild = ({
   onNavigationRequest,
   onPortReady,
 }: AuthorizedChildProps) => {
-  const environment = import.meta.env.VITE_PORTAL_ENV ?? 'local'
+  const environment = window.__STELLAR_CONFIG__?.portalEnvironment ?? import.meta.env.VITE_PORTAL_ENV ?? 'local'
   const [lifecycle, dispatch] = useReducer(
     reduceLifecycle,
     platformKey,

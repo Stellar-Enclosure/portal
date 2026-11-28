@@ -1,4 +1,5 @@
 import { isChildContractVersion, type ManifestErrorCode, type PlatformKey, type PlatformManifest } from './types'
+import {runtimeChildBindings} from '../runtimeConfig'
 
 export const PORTAL_HOST_VERSION = '0.0.2'
 
@@ -92,7 +93,7 @@ const checkedUrl = (value: unknown): URL | undefined => {
 }
 
 const getChildBinding = (key: PlatformKey): ChildBinding | undefined => {
-  const configured: string | undefined = import.meta.env.VITE_PORTAL_CHILD_BINDINGS
+  const configured = runtimeChildBindings(import.meta.env.VITE_PORTAL_CHILD_BINDINGS)
   if (!configured) return undefined
   try {
     const values: unknown = JSON.parse(configured)
@@ -204,6 +205,15 @@ export const loadManifest = async (
   signal: AbortSignal,
   hostVersion = PORTAL_HOST_VERSION,
 ): Promise<PlatformManifest> => {
+  const runtimeManifest = window.__STELLAR_CONFIG__?.portalManifest
+  if (runtimeManifest !== undefined) {
+    signal.throwIfAborted()
+    const parsed = readManifest(runtimeManifest, platformKey)
+    if (!satisfiesRange(hostVersion, parsed.compatibleHostRange)) {
+      throw new ManifestLoadError('MANIFEST_VERSION_UNSUPPORTED', 'Platform is not compatible with this Portal')
+    }
+    return parsed
+  }
   const url = manifestUrl(environment)
   let response: Response
   try {

@@ -10,7 +10,7 @@ import {PortalRouter} from './router'
 import {useOptionalWorkbenchNavigation} from './workbench/WorkbenchTabs'
 
 const mock = vi.hoisted(() => ({
-  portalAuth: {login: vi.fn(), logout: vi.fn(), completeRedirect: vi.fn()},
+  portalAuth: {login: vi.fn(), logout: vi.fn(), completeRedirect: vi.fn(), loadApplications: vi.fn()},
   read: vi.fn<() => PortalSession>(),
   subscriptions: new Set<() => void>(),
 }))
@@ -25,14 +25,20 @@ vi.mock('../auth/portalAuth', async importOriginal => {
 })
 
 const issuer = 'https://issuer.example/tenants/101'
-const identity = {issuer, tenantId: '101', subject: 'person', resource: 'https://api.example/portal', clientId: 'portal-101', accessExpiresAt: 42}
+const identity = {issuer, tenantId: '101', subject: 'person', displayName: '测试管理员', username: 'test-admin', resource: 'https://api.example/portal', clientId: 'portal-101', accessExpiresAt: 42}
 const anonymous: PortalSession = {tenants: ['101', '102'], tenantId: '101', epoch: 0, pending: false}
 const signed = {...anonymous, identity, epoch: 1}
 const change = (next: PortalSession) => act(() => { mock.read.mockReturnValue(next); mock.subscriptions.forEach(listener => listener()) })
 
 beforeAll(async () => { await initI18n({lng: 'zh-CN', resources: {'zh-CN': {}}}) })
-beforeEach(() => { vi.clearAllMocks(); window.sessionStorage.clear(); mock.read.mockReturnValue(anonymous) })
-afterEach(() => { window.sessionStorage.clear(); vi.unstubAllGlobals() })
+beforeEach(() => {
+  vi.clearAllMocks()
+  window.sessionStorage.clear()
+  mock.read.mockReturnValue(anonymous)
+  mock.portalAuth.loadApplications.mockResolvedValue({tenantId:'101', subject:'person', expiresAt:new Date(Date.now()+60000).toISOString(),
+    applications:['tianquan-shoubing','tianquan-jianshen','yuheng','tianshu','yaoguang','tianji'].map(applicationCode => ({applicationCode}))})
+})
+afterEach(() => { window.sessionStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 const renderPortal = (router = false, route = '/') => render(
   <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
@@ -49,6 +55,43 @@ const child = {key: 'tianquan-shoubing', displayName: '身份与安全', url: '/
 const manifest = () => new Response(JSON.stringify(child), {status: 200})
 
 describe('Portal shell', () => {
+  it('starts one redirect before rendering an anonymous workbench and preserves the deep route', async () => {
+    renderPortal(true, '/xingyuan/tianshu/registry?tenant=ignored')
+    await waitFor(() => expect(mock.portalAuth.login).toHaveBeenCalledOnce())
+    expect(mock.portalAuth.login).toHaveBeenCalledWith('/xingyuan/tianshu/registry')
+    expect(screen.queryByText('星垣工作台')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', {name:'应用目录'})).not.toBeInTheDocument()
+    expect(mock.portalAuth.loadApplications).not.toHaveBeenCalled()
+  })
+
+  it('shows the verified display name and only applications permitted by the native response', async () => {
+    mock.read.mockReturnValue(signed)
+    mock.portalAuth.loadApplications.mockResolvedValueOnce({tenantId:'101',subject:'person',expiresAt:new Date(Date.now()+60000).toISOString(),
+      applications:[{applicationCode:'tianshu'}]})
+    renderPortal(true)
+    expect(screen.getByRole('button', {name:'用户菜单'})).toHaveTextContent('测试管理员')
+    expect(screen.getByRole('button', {name:'用户菜单'})).not.toHaveTextContent('person')
+    fireEvent.click(screen.getByRole('button', {name:'应用目录'}))
+    expect(await screen.findByRole('menuitem', {name:/天枢/})).toBeVisible()
+    expect(screen.queryByRole('menuitem', {name:/剑身/})).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', {name:/天机/})).not.toBeInTheDocument()
+  })
+
+  it('removes expired application grants immediately when a background tab resumes', async () => {
+    vi.useFakeTimers({toFake:['Date']})
+    const now=Date.now()
+    vi.spyOn(document,'visibilityState','get').mockReturnValue('visible')
+    mock.read.mockReturnValue(signed)
+    mock.portalAuth.loadApplications.mockResolvedValueOnce({tenantId:'101',subject:'person',expiresAt:new Date(now+1000).toISOString(),
+      applications:[{applicationCode:'tianshu'}]}).mockImplementation(() => new Promise(() => {}))
+    renderPortal(true)
+    fireEvent.click(screen.getByRole('button', {name:'应用目录'}))
+    expect(await screen.findByRole('menuitem', {name:/天枢/})).toBeVisible()
+    vi.setSystemTime(now+1001)
+    fireEvent(document,new Event('visibilitychange'))
+    await waitFor(() => expect(screen.queryByRole('menuitem', {name:/天枢/})).not.toBeInTheDocument())
+  })
+
   it('keeps parameterized child routes out of the APP menu while resolving object tabs', async () => {
     mock.read.mockReturnValue(signed)
     const ChildCatalog = () => {
@@ -66,11 +109,11 @@ describe('Portal shell', () => {
       </>
     }
 
-    render(<AdminThemeProvider><I18nProvider>
+    render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><AdminThemeProvider><I18nProvider>
       <MemoryRouter initialEntries={['/xingyuan/tianquan-jianshen/workbench']}>
         <PortalLayout><ChildCatalog /></PortalLayout>
       </MemoryRouter>
-    </I18nProvider></AdminThemeProvider>)
+    </I18nProvider></AdminThemeProvider></QueryClientProvider>)
     fireEvent.click(screen.getByRole('button', {name: '发布已授权目录'}))
     expect(await screen.findByRole('menuitem', {name: '角色'})).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', {name: '角色权限'})).not.toBeInTheDocument()
@@ -89,13 +132,13 @@ describe('Portal shell', () => {
     expect(screen.getByRole('img', {name: 'Stellar Enclosure'})).toHaveAttribute('src', '/favicon.png')
     expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument()
     expect(screen.getByText('平台内容').closest('.ant-layout-content')).toHaveStyle({padding: '0px'})
-    openMenu()
-    fireEvent.click(await screen.findByRole('menuitem', {name: /登录/}))
+    fireEvent.click(screen.getByRole('button', {name: '登录'}))
     expect(mock.portalAuth.login).toHaveBeenCalledWith('/xingyuan/tianshu/registry', undefined)
     expect(screen.queryByLabelText('密码')).not.toBeInTheDocument()
   })
 
   it('routes a verified callback back to the application with replacement', async () => {
+    mock.read.mockReturnValue(signed)
     mock.portalAuth.completeRedirect.mockResolvedValueOnce('/standalone/tianquan-shoubing')
     renderPortal(true, '/auth/oidc/callback/portal-101')
     await screen.findByRole('heading', {name: '独立访问平台'}).catch(() => screen.findByText('独立访问平台'))
@@ -121,6 +164,8 @@ describe('Portal shell', () => {
     expect(staleSignal.aborted).toBe(true)
     resolve(manifest())
     expect(screen.queryByTestId('wujie-host-tianquan-shoubing')).not.toBeInTheDocument()
+    mock.portalAuth.loadApplications.mockResolvedValue({tenantId:'102',subject:'person',expiresAt:new Date(Date.now()+60000).toISOString(),
+      applications:[{applicationCode:'tianquan-shoubing'}]})
     change({...signed, identity: {...identity, tenantId: '102', issuer: 'https://issuer.example/tenants/102'}, epoch: 4})
     expect(await screen.findByTestId('wujie-host-tianquan-shoubing')).toBeInTheDocument()
     openMenu()

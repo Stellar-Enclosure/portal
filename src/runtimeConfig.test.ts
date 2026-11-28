@@ -1,10 +1,15 @@
 import {readFileSync} from 'node:fs'
 import {afterEach, describe, expect, it} from 'vitest'
-import {runtimeOAuthConfig} from './runtimeConfig'
+import {runtimeOAuthConfig, runtimeChildBindings} from './runtimeConfig'
 
 afterEach(() => { delete window.__STELLAR_CONFIG__ })
 
 describe('deployment OAuth configuration', () => {
+  it('reads approved runtime child bindings', () => {
+    window.__STELLAR_CONFIG__={childBindings:{tianshu:{resource:'https://tianshu.example/api',url:'https://tianshu.example/',standaloneUrl:'https://tianshu.example/registry'}}}
+    expect(JSON.parse(runtimeChildBindings(undefined)!)).toEqual(window.__STELLAR_CONFIG__.childBindings)
+  })
+
   it('uses the runtime object before the build-time fallback', () => {
     const oauthConfig = {activeResource: 'runtime', registrations: []}
     window.__STELLAR_CONFIG__ = {oauthConfig}
