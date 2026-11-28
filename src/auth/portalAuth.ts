@@ -110,7 +110,7 @@ export function createPortalAuth(configText: string | undefined, origin: string,
       ++generation
       reauthenticate = true
       completion = undefined
-      try { client?.logout({sso}); publish(false) }
+      try { client?.logout({sso}); publish(sso) }
       catch { publish(false, 'LOGOUT_FAILED') }
     },
   }
