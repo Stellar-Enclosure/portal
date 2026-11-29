@@ -33,6 +33,82 @@ const tianshuCatalog: readonly AppPageDescriptor[] = [
 const catalog = { tianshu: tianshuCatalog }
 
 describe('workbenchNavigationReducer', () => {
+  it('keeps a child page title on its existing tab through reopen, POP and catalog sync', () => {
+    const url = '/xingyuan/tianshu/ai/resources/101'
+    const location = resolveWorkbenchUrl(url, catalog)
+    const title = 'AI 资源编辑 · 测试资源'
+    let state = workbenchNavigationReducer(initialWorkbenchNavigationState(), { type: 'OPEN', location })
+    const tabKey = state.tabs[0].tabKey
+
+    state = workbenchNavigationReducer(state, { type: 'OPEN', location, title })
+    expect(state.tabs).toHaveLength(1)
+    expect(state.tabs[0]).toMatchObject({ tabKey, title, titleOverride: title, canonicalUrl: url })
+    expect(state.historyEffect).toMatchObject({ url })
+
+    state = workbenchNavigationReducer(state, { type: 'POP_LOCATION', location })
+    expect(state.tabs[0].title).toBe(title)
+    expect(state.historyEffect).toMatchObject({ mode: 'none', url })
+
+    state = workbenchNavigationReducer(state, {
+      type: 'SYNC_CATALOG',
+      appId: 'tianshu',
+      catalog: tianshuCatalog.map((page) => ({ ...page, label: '目录已更新' })),
+    })
+    expect(state.tabs[0].title).toBe(title)
+
+    state = workbenchNavigationReducer(state, {
+      type: 'COMMIT_PRESENTATION',
+      navigationId: state.navigationId,
+      tabKey,
+      title: '页面默认标题',
+    })
+    expect(state.tabs[0].title).toBe(title)
+
+    state = workbenchNavigationReducer(state, { type: 'OPEN', location, title: 'AI 资源编辑 · 已改名' })
+    state = workbenchNavigationReducer(state, { type: 'OPEN', location })
+    expect(state.tabs).toHaveLength(1)
+    expect(state.tabs[0]).toMatchObject({ tabKey, title: 'AI 资源编辑 · 已改名' })
+
+    const otherUrl = '/xingyuan/tianshu/ai/resources/202'
+    state = workbenchNavigationReducer(state, { type: 'OPEN', location: resolveWorkbenchUrl(otherUrl, catalog) })
+    expect(state.tabs).toHaveLength(2)
+    expect(state.tabs[1]).toMatchObject({ title: 'AI 资源编辑', canonicalUrl: otherUrl })
+    expect(state.tabs[1].titleOverride).toBeUndefined()
+
+    state = workbenchNavigationReducer(state, { type: 'RESET_FOR_AUTH_CHANGE' })
+    expect(state.tabs).toHaveLength(0)
+    state = workbenchNavigationReducer(state, { type: 'OPEN', location })
+    expect(state.tabs[0]).toMatchObject({ tabKey, title: 'AI 资源编辑' })
+    expect(state.tabs[0].titleOverride).toBeUndefined()
+  })
+
+  it('does not attach a child title to a workbench route missing from the catalog', () => {
+    const location = resolveWorkbenchUrl('/xingyuan/tianshu/unknown-page', catalog)
+    const title = '未授权内容'
+    const state = workbenchNavigationReducer(initialWorkbenchNavigationState(), { type: 'OPEN', location, title })
+    expect(JSON.stringify(state)).not.toContain(title)
+  })
+
+  it('clears the child title if its existing route is denied', () => {
+    const location = resolveWorkbenchUrl('/xingyuan/tianshu/ai/resources/101', catalog)
+    const title = 'AI 资源编辑 · 测试资源'
+    const state = workbenchNavigationReducer(initialWorkbenchNavigationState(), { type: 'OPEN', location, title })
+    const tabKey = state.tabs[0].tabKey
+
+    const rejected = workbenchNavigationReducer(state, {
+      type: 'REJECT_NAVIGATION',
+      navigationId: state.navigationId,
+      tabKey,
+      code: 'DENIED',
+    })
+    const removed = workbenchNavigationReducer(state, { type: 'SYNC_CATALOG', appId: 'tianshu', catalog: [] })
+
+    for (const deniedState of [rejected, removed]) {
+      expect(deniedState.tabs[0]).toMatchObject({ tabKey, status: 'denied' })
+      expect(JSON.stringify(deniedState)).not.toContain(title)
+    }
+  })
+
   it('deduplicates list pages by PageKey, updates query in place, and creates distinct tabs for distinct dynamic entities', () => {
     let state = initialWorkbenchNavigationState()
 

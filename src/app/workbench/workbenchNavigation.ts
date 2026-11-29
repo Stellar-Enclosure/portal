@@ -10,6 +10,7 @@ export interface WorkbenchTab {
   readonly target: RouteTarget
   readonly canonicalUrl: string
   readonly title: string
+  readonly titleOverride?: string
   readonly status: 'opening' | 'active' | 'suspended' | 'failed' | 'denied'
 }
 
@@ -30,7 +31,12 @@ export interface WorkbenchNavigationState {
 }
 
 export type WorkbenchNavigationAction =
-  | { readonly type: 'OPEN'; readonly location: ResolvedWorkbenchLocation; readonly mode?: 'push' | 'replace' }
+  | {
+      readonly type: 'OPEN'
+      readonly location: ResolvedWorkbenchLocation
+      readonly mode?: 'push' | 'replace'
+      readonly title?: string
+    }
   | { readonly type: 'POP_LOCATION'; readonly location: ResolvedWorkbenchLocation }
   | { readonly type: 'CLOSE_TAB'; readonly tabKey: string }
   | { readonly type: 'COMMIT_PRESENTATION'; readonly navigationId: number; readonly tabKey: string; readonly title?: string }
@@ -60,6 +66,7 @@ const applyLocationOpen = (
   state: WorkbenchNavigationState,
   location: ResolvedWorkbenchLocation,
   historyMode: 'push' | 'replace' | 'none',
+  requestedTitle?: string,
 ): WorkbenchNavigationState => {
   const nextNavigationId = state.navigationId + 1
 
@@ -77,7 +84,11 @@ const applyLocationOpen = (
 
   if (location.kind === 'app-workbench' || location.kind === 'app-page') {
     const existingIndex = state.tabs.findIndex((tab) => tab.tabKey === location.tabKey)
-    const nextTitle = titleForLocation(location)
+    const existingTab = state.tabs[existingIndex]
+    const isMatchedPage = location.kind === 'app-page' && location.matched
+    const titleOverride = isMatchedPage ? requestedTitle ?? existingTab?.titleOverride : undefined
+    const existingTitle = existingTab?.titleOverride === undefined ? existingTab?.title : undefined
+    const fallbackTitle = isMatchedPage ? titleForLocation(location) : existingTitle ?? titleForLocation(location)
     const nextTab: WorkbenchTab = {
       tabKey: location.tabKey,
       appId: location.platformKey,
@@ -85,7 +96,8 @@ const applyLocationOpen = (
       isWorkbench: location.kind === 'app-workbench',
       target: location.target,
       canonicalUrl: location.canonicalUrl,
-      title: existingIndex >= 0 ? (location.kind === 'app-page' && location.descriptor ? location.descriptor.label : state.tabs[existingIndex].title) : nextTitle,
+      title: titleOverride ?? fallbackTitle,
+      titleOverride,
       status: location.kind === 'app-workbench' || location.matched ? 'active' : 'opening',
     }
     const baseTabs =
@@ -125,7 +137,7 @@ export function workbenchNavigationReducer(
 ): WorkbenchNavigationState {
   switch (action.type) {
     case 'OPEN':
-      return applyLocationOpen(state, action.location, action.mode ?? 'push')
+      return applyLocationOpen(state, action.location, action.mode ?? 'push', action.title)
 
     case 'POP_LOCATION':
       return applyLocationOpen(state, action.location, 'none')
@@ -182,7 +194,7 @@ export function workbenchNavigationReducer(
           return {
             ...tab,
             status: 'active' as const,
-            title: action.title ?? tab.title,
+            title: tab.titleOverride ?? action.title ?? tab.title,
           }
         }
         return tab.status === 'active' ? { ...tab, status: 'suspended' as const } : tab
@@ -202,7 +214,13 @@ export function workbenchNavigationReducer(
       }
       const nextStatus: WorkbenchTab['status'] = action.code === 'DENIED' ? 'denied' : 'failed'
       const updatedTabs = action.tabKey
-        ? state.tabs.map((tab) => (tab.tabKey === action.tabKey ? { ...tab, status: nextStatus } : tab))
+        ? state.tabs.map((tab) => {
+            if (tab.tabKey !== action.tabKey) return tab
+            if (nextStatus === 'denied' && tab.titleOverride !== undefined) {
+              return { ...tab, status: nextStatus, title: defaultAppTitle(tab.appId), titleOverride: undefined }
+            }
+            return { ...tab, status: nextStatus }
+          })
         : state.tabs
       return {
         ...state,
@@ -224,6 +242,7 @@ export function workbenchNavigationReducer(
         }
         const resolved = resolveWorkbenchUrl(tab.canonicalUrl, { [action.appId]: action.catalog })
         if (resolved.kind === 'app-page') {
+          const titleOverride = resolved.matched && resolved.tabKey === tab.tabKey ? tab.titleOverride : undefined
           if (state.activeTabKey === tab.tabKey) {
             nextActiveTabKey = resolved.tabKey
           }
@@ -233,11 +252,17 @@ export function workbenchNavigationReducer(
             pageId: resolved.pageId,
             target: resolved.target,
             canonicalUrl: resolved.canonicalUrl,
-            title: resolved.descriptor?.label ?? tab.title,
+            title: titleOverride ?? titleForLocation(resolved),
+            titleOverride,
             status: tab.status === 'opening' ? 'active' : tab.status,
           })
         } else {
-          updatedTabs.push({ ...tab, status: 'denied' })
+          updatedTabs.push({
+            ...tab,
+            status: 'denied',
+            title: tab.titleOverride === undefined ? tab.title : defaultAppTitle(tab.appId),
+            titleOverride: undefined,
+          })
         }
       }
       return {

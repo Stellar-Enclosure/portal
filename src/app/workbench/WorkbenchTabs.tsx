@@ -110,9 +110,9 @@ export function WorkbenchNavigationProvider({ children }: { readonly children: R
   }, [location.key, currentUrl, navigationType, catalogPagesByApp])
 
   const openUrl = useCallback(
-    (url: string, mode: 'push' | 'replace' = 'push') => {
+    (url: string, mode: 'push' | 'replace' = 'push', title?: string) => {
       const resolved = resolveWorkbenchUrl(url, catalogPagesByApp)
-      dispatch({ type: 'OPEN', location: resolved, mode })
+      dispatch({ type: 'OPEN', location: resolved, mode, title })
       if (resolved.canonicalUrl !== currentUrl) {
         pendingUrlNavRef.current = resolved.canonicalUrl
         void navigate(resolved.canonicalUrl, { replace: mode === 'replace' })
@@ -232,8 +232,8 @@ export function WorkbenchNavigationProvider({ children }: { readonly children: R
 
   const handleChildNavRequest = useCallback(
     (platformKey: PlatformKey, request: RouteRequest) => {
-      const targetUrl = `/xingyuan/${platformKey}${request.target.path}${request.target.search}`
-      openUrl(targetUrl, request.mode)
+      const targetUrl = `/xingyuan/${platformKey}${request.target.path}${request.target.search ?? ''}`
+      openUrl(targetUrl, request.mode, request.title)
     },
     [openUrl],
   )
@@ -370,6 +370,7 @@ export function WorkbenchTabs({
                 type="button"
                 role="tab"
                 aria-selected={isActive}
+                title={tab.titleOverride}
                 className="workbench-tab-trigger"
                 onClick={() => onSelectTab(tab)}
               >

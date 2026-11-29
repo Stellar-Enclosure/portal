@@ -1,7 +1,9 @@
-import { act, render, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startApp } from 'wujie'
 import type { WorkbenchHost, WorkbenchPort } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import { useOptionalWorkbenchNavigation, WorkbenchNavigationProvider, WorkbenchTabs } from '../app/workbench/WorkbenchTabs'
 import type { ChildContext } from '../bridge/context'
 import type { ChildManifest } from '../manifest/types'
 import { WujieChild } from './WujieChild'
@@ -50,6 +52,67 @@ afterEach(() => {
 })
 
 describe('WorkbenchBridge host-child protocol (INTERNAL-001 to INTERNAL-005)', () => {
+  it('renders a child title as accessible tab text without adding it to the URL', async () => {
+    const title = '角色绑定 · <林晓>'
+    const target = { path: '/iam/users/42/role-assignments', search: '' }
+
+    function PortalTabProbe() {
+      const workbench = useOptionalWorkbenchNavigation()!
+      const location = useLocation()
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => workbench.reportCatalog('tianquan-jianshen', {
+              catalogRevision: 1,
+              status: 'ready',
+              pages: [
+                {
+                  pageId: 'tianquan-jianshen.page.assignments',
+                  pattern: '/iam/users/:userId/role-assignments',
+                  label: '角色绑定',
+                  identityParams: ['userId'],
+                  queryKeys: [],
+                },
+              ],
+            })}
+          >
+            加载目录
+          </button>
+          <button
+            type="button"
+            onClick={() => workbench.handleChildNavRequest('tianquan-jianshen', { requestId: 1, mode: 'push', target, title })}
+          >
+            打开角色绑定
+          </button>
+          <output data-testid="portal-location">{location.pathname}{location.search}</output>
+          <WorkbenchTabs
+            tabs={workbench.state.tabs}
+            activeTabKey={workbench.state.activeTabKey}
+            onSelectFixed={() => {}}
+            onSelectTab={(tab) => workbench.openUrl(tab.canonicalUrl)}
+            onCloseTab={workbench.closeTab}
+          />
+        </>
+      )
+    }
+
+    render(
+      <MemoryRouter>
+        <WorkbenchNavigationProvider>
+          <PortalTabProbe />
+        </WorkbenchNavigationProvider>
+      </MemoryRouter>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '加载目录' }))
+    fireEvent.click(screen.getByRole('button', { name: '打开角色绑定' }))
+    const tab = await screen.findByRole('tab', { name: title })
+    expect(tab).toHaveAttribute('aria-selected', 'true')
+    expect(tab).toHaveAttribute('title', title)
+    expect(screen.getByRole('button', { name: `关闭 ${title}` })).toBeInTheDocument()
+    expect(screen.getByTestId('portal-location').textContent).toBe(`/xingyuan/tianquan-jianshen${target.path}`)
+  })
+
   it('mounts a workbench-1 app once across route switches, attaches port, and forwards present/suspend/checkLeave', async () => {
     const presentSpy = vi.fn(async () => ({ ok: true as const }))
     const checkLeaveSpy = vi.fn(() => ({
@@ -140,9 +203,27 @@ describe('WorkbenchBridge host-child protocol (INTERNAL-001 to INTERNAL-005)', (
       target: { path: '/publish-tasks', search: '?changeId=chg-1' },
     })
 
+    const titledRequest = {
+      requestId: 2,
+      mode: 'push',
+      target: { path: '/publish-tasks', search: '' },
+      title: '发布任务 · 变更审查',
+    } as const
+    expect(capturedHost!.requestNavigation({ ...titledRequest, title: '发布任务\n第二行' })).toEqual({
+      ok: false,
+      code: 'INVALID_INPUT',
+    })
+    expect(onNavRequest).toHaveBeenCalledTimes(1)
+    expect(capturedHost!.requestNavigation(titledRequest)).toEqual({ ok: true })
+    expect(onNavRequest).toHaveBeenLastCalledWith(titledRequest)
+
     unmount()
     // Stale host must reject calls after unmount
     expect(capturedHost!.attach(port)).toEqual({ ok: false, code: 'STALE_INSTANCE' })
+    expect(capturedHost!.requestNavigation({ ...titledRequest, requestId: 3 })).toEqual({
+      ok: false,
+      code: 'STALE_INSTANCE',
+    })
   })
 
   it('never passes workbenchHost to legacy xingyuan-1 manifests and enforces 10s handshake timeout', async () => {
