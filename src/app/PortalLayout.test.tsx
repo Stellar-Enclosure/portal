@@ -4,7 +4,10 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import {MemoryRouter} from 'react-router-dom'
 import {AdminThemeProvider, I18nProvider, initI18n, type PublicOAuthRegistration} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest'
+import {startApp} from 'wujie'
+import localManifest from '../../public/portal-manifest/local.json'
 import {createPortalAuth, type PortalSession} from '../auth/portalAuth'
+import type {TianshuLocaleHost} from '../bridge/tianshuLocale'
 import {PortalLayout} from './PortalLayout'
 import {PortalRouter} from './router'
 import {useOptionalWorkbenchNavigation} from './workbench/WorkbenchTabs'
@@ -165,6 +168,52 @@ describe('Portal shell', () => {
     fireEvent.click(screen.getByRole('button', {name: '登录'}))
     expect(mock.portalAuth.login).toHaveBeenCalledWith('/xingyuan/tianshu/registry', undefined)
     expect(screen.queryByLabelText('密码')).not.toBeInTheDocument()
+  })
+
+  it('switches TianShu language through the account menu and keeps the mounted child on failure and success', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify(localManifest.tianshu))))
+    mock.read.mockReturnValue(signed)
+    renderPortal(true, '/xingyuan/tianshu/registry')
+    const childHost = await screen.findByTestId('wujie-host-tianshu')
+    await waitFor(() => expect(startApp).toHaveBeenCalledOnce())
+    const {tianshuLocaleHost} = vi.mocked(startApp).mock.lastCall?.[0].props as {tianshuLocaleHost: TianshuLocaleHost}
+    const userMenu = screen.getByRole('button', {name: '用户菜单'})
+    openMenu()
+    expect(await screen.findByRole('menuitem', {name: /^语言/})).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('menuitem', {name: /个人资料/})).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', {name: /退出登录/})).toBeInTheDocument()
+
+    let finish!: (applied: boolean) => void
+    const changeLocale = vi.fn<(locale: string) => Promise<boolean>>()
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+      .mockResolvedValueOnce(true)
+    act(() => {
+      tianshuLocaleHost.connect({locale: 'zh-CN', locales: ['zh-CN', 'en-US', 'en-US-posix-posix'], changeLocale})
+    })
+    const languageMenu = screen.getByRole('menuitem', {name: /^语言/})
+    act(() => languageMenu.focus())
+    fireEvent.keyDown(languageMenu, {key: 'ArrowRight', keyCode: 39, which: 39})
+    expect(await screen.findByRole('menuitemradio', {name: '简体中文'})).toHaveAttribute('aria-checked', 'true')
+    const english = screen.getByRole('menuitemradio', {name: 'English'})
+    expect(screen.getByRole('menuitemradio', {name: 'en-US-posix-posix'})).toBeInTheDocument()
+    act(() => english.focus())
+    fireEvent.keyDown(english, {key: 'Enter', keyCode: 13, which: 13})
+    await waitFor(() => expect(changeLocale).toHaveBeenCalledExactlyOnceWith('en-US'))
+    expect(userMenu).toHaveFocus()
+    expect(tianshuLocaleHost.getPreferredLocale()).toBeUndefined()
+
+    await act(async () => finish(false))
+    await waitFor(() => expect(screen.getByText('天枢语言切换失败，请重试')).toBeVisible())
+    expect(tianshuLocaleHost.getPreferredLocale()).toBeUndefined()
+    openMenu()
+    fireEvent.click(await screen.findByRole('menuitem', {name: /^语言/}))
+    expect(await screen.findByRole('menuitemradio', {name: '简体中文'})).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('menuitemradio', {name: 'English'}))
+    await waitFor(() => expect(tianshuLocaleHost.getPreferredLocale()).toBe('en-US'))
+    expect(window.localStorage.getItem('stellar.portal.tianshu.locale')).toBe('en-US')
+    expect(screen.getByTestId('wujie-host-tianshu')).toBe(childHost)
+    expect(startApp).toHaveBeenCalledOnce()
+    window.localStorage.removeItem('stellar.portal.tianshu.locale')
   })
 
   it('routes a verified callback back to the application with replacement', async () => {

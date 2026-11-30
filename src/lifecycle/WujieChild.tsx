@@ -20,6 +20,7 @@ import { Component, useEffect, useRef, useState } from 'react'
 import { Alert } from 'antd'
 import type { ChildContext } from '../bridge/context'
 import { buildWorkbenchMountProps } from '../bridge/context'
+import { tianshuLocale } from '../bridge/tianshuLocale'
 import { PORTAL_HOST_VERSION, validateChildResource, validateChildUrl } from '../manifest/loader'
 import type { ChildContractVersion, ChildManifest } from '../manifest/types'
 import { encodeTabKey, resolveWorkbenchUrl } from '../app/workbench/workbenchRoutes'
@@ -356,6 +357,7 @@ export const WujieChild = ({
       return
     }
 
+    const localeMount = manifest.key === 'tianshu' ? tianshuLocale.mount() : undefined
     const mount = document.createElement('div')
     mount.style.height = '100%'
     host.append(mount)
@@ -365,6 +367,7 @@ export const WujieChild = ({
       attachTimer = setTimeout(() => {
         if (!disposed && !boundPort && currentMount.current === instanceName) {
           timedOut = true
+          localeMount?.dispose()
           requests.abort()
           setAttachedPort(undefined)
           onPortReadyRef.current?.(undefined)
@@ -408,14 +411,17 @@ export const WujieChild = ({
           `,
         }],
       }],
-      props: safeProps,
+      props: localeMount ? { ...safeProps, tianshuLocaleHost: localeMount.host } : safeProps,
       afterMount: () => {
         if (!disposed && !timedOut) onStateRef.current({ type: 'MOUNTED', cleanupToken: instanceName })
       },
       beforeUnmount: reportUnmount,
       afterUnmount: reportCleaned,
       loadError: () => {
-        if (!disposed && !timedOut) onStateRef.current({ type: 'MOUNT_FAILED', code: 'CHILD_LOAD_ERROR', message: 'Child asset failed to load' })
+        if (!disposed && !timedOut) {
+          localeMount?.dispose()
+          onStateRef.current({ type: 'MOUNT_FAILED', code: 'CHILD_LOAD_ERROR', message: 'Child asset failed to load' })
+        }
       },
     }))
       .then((destroy) => {
@@ -434,6 +440,7 @@ export const WujieChild = ({
       })
       .catch(() => {
         if (!disposed && !timedOut) {
+          localeMount?.dispose()
           onStateRef.current({
             type: 'MOUNT_FAILED',
             code: 'CHILD_MOUNT_FAILED',
@@ -444,6 +451,7 @@ export const WujieChild = ({
 
     return () => {
       disposed = true
+      localeMount?.dispose()
       if (attachTimer !== undefined) {
         clearTimeout(attachTimer)
         attachTimer = undefined

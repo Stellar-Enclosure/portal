@@ -1,12 +1,13 @@
-import { AppstoreOutlined, LoginOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, UserOutlined } from '@ant-design/icons'
-import { Alert, Button, Drawer, Dropdown, Grid, Input, Layout, Menu, Space, Tooltip, Typography } from 'antd'
+import { AppstoreOutlined, CheckOutlined, GlobalOutlined, LoginOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, UserOutlined } from '@ant-design/icons'
+import { Alert, Button, Drawer, Dropdown, Grid, Input, Layout, Menu, message, Space, Tooltip, Typography } from 'antd'
 import type { MenuProps } from 'antd'
-import { useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PropsWithChildren } from 'react'
 import { useLocation } from 'react-router-dom'
 import type { AppPageDescriptor } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import {usePortalApplications} from '../auth/portalApplications'
 import { portalAuth, usePortalSession } from '../auth/portalAuth'
 import { usePortalProfile } from '../auth/portalProfile'
+import { tianshuLocale } from '../bridge/tianshuLocale'
 import { standaloneEntry } from '../manifest/loader'
 import type { PlatformKey } from '../manifest/types'
 import { PORTAL_PLATFORM_ITEMS, type PortalPlatformItem } from '../pages/PortalHomePage'
@@ -28,6 +29,13 @@ const errors = {
 } as const
 
 const DOMAINS: readonly PortalPlatformItem['domain'][] = ['平台治理', '身份与权限', '知识与协作']
+
+const languageName = (locale: string): string => {
+  if (locale === 'zh-CN') return '简体中文'
+  if (locale === 'en-US') return 'English'
+  try { return new Intl.DisplayNames([locale], { type: 'language' }).of(locale) ?? locale }
+  catch { return locale }
+}
 
 const buildAppSidebarItems = (
   platformKey: PlatformKey,
@@ -82,8 +90,12 @@ function PortalShellInner({ children }: PropsWithChildren) {
   const [drawerSearch, setDrawerSearch] = useState('')
   const [siderCollapsed, setSiderCollapsed] = useState(false)
   const [openGroups, setOpenGroups] = useState<string[]>([])
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
   const launcherButtonRef = useRef<HTMLButtonElement>(null)
+  const userMenuButtonRef = useRef<HTMLButtonElement>(null)
   const wasDrawerOpenRef = useRef(false)
+  const language = useSyncExternalStore(tianshuLocale.subscribe, tianshuLocale.getSnapshot)
+  const [languageMessage, languageMessageHolder] = message.useMessage()
 
   useEffect(() => {
     if (wasDrawerOpenRef.current && !drawerOpen) {
@@ -110,6 +122,12 @@ function PortalShellInner({ children }: PropsWithChildren) {
     })
   }
   const signOut = () => { void portalAuth.logout() }
+  const changeLanguage = async (locale: string) => {
+    userMenuButtonRef.current?.focus()
+    if (await tianshuLocale.select(locale) === 'failed') {
+      void languageMessage.error('天枢语言切换失败，请重试')
+    }
+  }
 
   const tenantChoices = session.tenants
     .filter((id) => id !== session.tenantId)
@@ -123,6 +141,21 @@ function PortalShellInner({ children }: PropsWithChildren) {
   const userMenuItems: MenuProps['items'] = user
     ? [
         { key: 'profile', label: '个人资料', icon: <UserOutlined />, onClick: () => workbench.openUrl('/profile') },
+        {
+          key: 'language',
+          label: language.changing ? '正在切换语言…' : '语言',
+          title: language.connecting ? '天枢语言包尚未就绪' : undefined,
+          icon: <GlobalOutlined aria-hidden="true" />,
+          disabled: language.changing || language.connecting,
+          children: language.locales.map((locale) => ({
+            key: `language:${locale}`,
+            label: <span lang={locale}>{languageName(locale)}</span>,
+            role: 'menuitemradio',
+            'aria-checked': locale === language.locale,
+            extra: locale === language.locale ? <CheckOutlined aria-hidden="true" /> : undefined,
+            onClick: () => void changeLanguage(locale),
+          })),
+        },
         ...tenantChoices,
         { type: 'divider' },
         { key: 'logout', label: '退出登录', danger: true, icon: <LogoutOutlined />, onClick: signOut },
@@ -180,6 +213,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
 
   return (
     <div className="portal-layout">
+      {languageMessageHolder}
       <Layout className="portal-shell">
         <header className="portal-brandbar">
           <div className="portal-brandbar-left">
@@ -204,8 +238,10 @@ function PortalShellInner({ children }: PropsWithChildren) {
           </div>
           <div className="portal-brandbar-right">
             {user ? (
-              <Dropdown menu={{ items: userMenuItems }} trigger={['click']}>
-                <Button type="text" aria-label="用户菜单" icon={<ProfileAvatar url={profile.data?.avatarUrl} />}>
+              <Dropdown menu={{ items: userMenuItems, triggerSubMenuAction: 'click' }} trigger={['click']}
+                placement="bottomRight" autoFocus open={userMenuOpen} onOpenChange={setUserMenuOpen}>
+                <Button ref={userMenuButtonRef} type="text" aria-label="用户菜单" aria-haspopup="menu"
+                  aria-expanded={userMenuOpen} icon={<ProfileAvatar url={profile.data?.avatarUrl} />}>
                   {profile.data?.displayName ?? user.displayName ?? user.username ?? '当前用户'}
                 </Button>
               </Dropdown>
