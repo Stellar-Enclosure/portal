@@ -2,7 +2,7 @@ import { Button, Card, Result, Space, Typography } from 'antd'
 import { useEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { isPublicOAuthSilentFrame, relayPublicOAuthPopupCode } from '@stellar-enclosure/stellar-enclosure-web-shared'
-import {usePortalApplications} from '../auth/portalApplications'
+import {PortalApplicationsBoundary, usePortalApplications} from '../auth/portalApplications'
 import { PORTAL_CALLBACK_ROUTE, portalAuth, usePortalSession } from '../auth/portalAuth'
 import { standaloneEntry } from '../manifest/loader'
 import { isPlatformKey, type PlatformKey } from '../manifest/types'
@@ -255,7 +255,9 @@ export const PortalRouter = () => {
       <Route path={PORTAL_CALLBACK_ROUTE} element={<OAuthCallbackPage />} />
       <Route path={PORTAL_CHILD_POPUP_ROUTE} element={<ChildOAuthPopupCallbackPage />} />
       <Route path="/standalone/:platformKey" element={<RequirePortalSession><StandaloneRedirectPage /></RequirePortalSession>} />
-      <Route path="*" element={<RequirePortalSession><WorkbenchStageRouter /></RequirePortalSession>} />
+      <Route path="*" element={<PortalApplicationsBoundary>
+        <RequirePortalSession><WorkbenchStageRouter /></RequirePortalSession>
+      </PortalApplicationsBoundary>} />
     </Routes>
   )
   if (existing) {

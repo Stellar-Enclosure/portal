@@ -44,8 +44,8 @@ beforeEach(() => {
 })
 afterEach(() => { window.sessionStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })
 
-const renderPortal = (router = false, route = '/') => render(
-  <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
+const renderPortal = (router = false, route = '/', queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}})) => render(
+  <QueryClientProvider client={queryClient}>
     <AdminThemeProvider><I18nProvider><MemoryRouter initialEntries={[route]}>
       {router ? <PortalRouter /> : <PortalLayout><div>平台内容</div></PortalLayout>}
     </MemoryRouter></I18nProvider></AdminThemeProvider>
@@ -66,6 +66,67 @@ describe('Portal shell', () => {
     expect(screen.queryByText('星垣工作台')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', {name:'应用目录'})).not.toBeInTheDocument()
     expect(mock.portalAuth.loadApplications).not.toHaveBeenCalled()
+  })
+
+  it('drops the previous tenant session queries on logout', async () => {
+    const sessionKey = `${identity.issuer}|${identity.subject}|${identity.tenantId}`
+    mock.read.mockReturnValue({...signed, sessionKey})
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
+    const oldKeys = [
+      ['portal-applications', sessionKey, signed.epoch],
+      ['portal-summary', sessionKey],
+      ['portal-profile', sessionKey],
+      ['portal-manifest', 'tianshu', 'test', identity.tenantId, signed.epoch],
+    ]
+    renderPortal(true, '/', client)
+    await waitFor(() => oldKeys.slice(0, 3).forEach(key => expect(client.getQueryData(key)).toBeDefined()))
+    client.setQueryData(oldKeys[3], {fixture: true})
+
+    change({...anonymous, epoch: signed.epoch + 1, loggingOut: true, pending: true})
+    await waitFor(() => oldKeys.forEach(key => expect(client.getQueryData(key)).toBeUndefined()))
+  })
+
+  it.each([false, true])('clears session queries and destroys both children when a session transition starts (logout %s)', async loggingOut => {
+    vi.stubGlobal('__STELLAR_CONFIG__', {portalManifest: localManifest})
+    const disposeTianshu = vi.fn()
+    const disposeShoubing = vi.fn()
+    vi.mocked(startApp).mockResolvedValueOnce(disposeTianshu).mockResolvedValueOnce(disposeShoubing)
+    const sessionKey = `${identity.issuer}|${identity.subject}|${identity.tenantId}`
+    const session = {...signed, sessionKey}
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
+    mock.read.mockReturnValue(session)
+    renderPortal(true, '/xingyuan/tianshu/workbench', client)
+    const retained = await screen.findByTestId('wujie-host-tianshu')
+    fireEvent.click(screen.getByRole('button', {name: '应用目录'}))
+    fireEvent.click(await screen.findByRole('menuitem', {name: /身份与安全/}))
+    expect(await screen.findByTestId('wujie-host-tianquan-shoubing')).toBeVisible()
+    expect(retained).toBeInTheDocument()
+    expect(retained).not.toBeVisible()
+
+    const oldKeys = [
+      ['portal-applications', sessionKey, signed.epoch],
+      ['portal-profile', sessionKey],
+      ['portal-summary', sessionKey],
+      ['portal-manifest', 'tianshu', 'test', identity.tenantId, signed.epoch],
+    ]
+    await waitFor(() => oldKeys.slice(0, 2).forEach(key => expect(client.getQueryData(key)).toBeDefined()))
+    client.setQueryData(oldKeys[2], {fixture: true})
+    client.setQueryData(oldKeys[3], {fixture: true})
+    const nextTenantKey = ['portal-manifest', 'tianshu', 'test', '102', signed.epoch + 1]
+    client.setQueryData(nextTenantKey, {fixture: true})
+    const renewed = {...session, identity: {...identity, accessExpiresAt: identity.accessExpiresAt + 60_000}}
+    change(renewed)
+    oldKeys.forEach(key => expect(client.getQueryData(key)).toBeDefined())
+
+    change({...renewed, pending: true, loggingOut})
+    expect(screen.queryByTestId('wujie-host-tianshu')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('wujie-host-tianquan-shoubing')).not.toBeInTheDocument()
+    oldKeys.forEach(key => expect(client.getQueryData(key)).toBeUndefined())
+    expect(client.getQueryData(nextTenantKey)).toEqual({fixture: true})
+    await waitFor(() => {
+      expect(disposeTianshu).toHaveBeenCalledOnce()
+      expect(disposeShoubing).toHaveBeenCalledOnce()
+    })
   })
 
   it('shows the verified display name and only applications permitted by the native response', async () => {
@@ -119,10 +180,12 @@ describe('Portal shell', () => {
     await act(async () => finishRefresh({...directory, expiresAt: new Date(now + 60_000).toISOString()}))
     await waitFor(() => expect(host).toBeVisible())
     expect(screen.getByTestId('wujie-host-tianquan-shoubing')).toBe(host)
+    expect(mock.portalAuth.loadApplications).toHaveBeenCalledTimes(2)
 
     mock.portalAuth.loadApplications.mockResolvedValue({...directory, applications: [], expiresAt: new Date(now + 60_000).toISOString()})
     fireEvent(document, new Event('visibilitychange'))
     await waitFor(() => expect(host).not.toBeInTheDocument())
+    expect(mock.portalAuth.loadApplications).toHaveBeenCalledTimes(3)
   })
 
   it('keeps parameterized child routes out of the APP menu while resolving object tabs', async () => {

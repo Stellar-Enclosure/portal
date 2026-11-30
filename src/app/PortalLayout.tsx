@@ -4,7 +4,7 @@ import type { MenuProps } from 'antd'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PropsWithChildren } from 'react'
 import { useLocation } from 'react-router-dom'
 import type { AppPageDescriptor } from '@stellar-enclosure/stellar-enclosure-web-shared'
-import {usePortalApplications} from '../auth/portalApplications'
+import {PortalApplicationsBoundary, usePortalApplications} from '../auth/portalApplications'
 import { portalAuth, usePortalSession } from '../auth/portalAuth'
 import { usePortalProfile } from '../auth/portalProfile'
 import { tianshuLocale } from '../bridge/tianshuLocale'
@@ -406,12 +406,11 @@ function PortalShellInner({ children }: PropsWithChildren) {
 
 export const PortalLayout = ({ children }: PropsWithChildren) => {
   const existing = useOptionalWorkbenchNavigation()
-  if (existing) {
-    return <PortalShellInner>{children}</PortalShellInner>
-  }
+  const shell = <PortalApplicationsBoundary><PortalShellInner>{children}</PortalShellInner></PortalApplicationsBoundary>
+  if (existing) return shell
   return (
     <WorkbenchNavigationProvider>
-      <PortalShellInner>{children}</PortalShellInner>
+      {shell}
     </WorkbenchNavigationProvider>
   )
 }

@@ -1,5 +1,5 @@
-import {useEffect, useReducer} from 'react'
-import {useQuery} from '@tanstack/react-query'
+import {createContext, createElement, type PropsWithChildren, useContext, useEffect, useReducer, useRef} from 'react'
+import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {isPlatformKey, type PlatformKey} from '../manifest/types'
 import {portalAuth, usePortalSession} from './portalAuth'
 
@@ -23,9 +23,24 @@ export function applicationKeys(value: PortalApplications, tenantId: string, sub
   return codes.filter(isPlatformKey)
 }
 
-export function usePortalApplications() {
+function usePortalApplicationsQuery() {
   const session = usePortalSession()
   const identity = session.identity
+  const queryClient = useQueryClient()
+  const previous = useRef({sessionKey: session.sessionKey, epoch: session.epoch, pending: session.pending})
+  useEffect(() => {
+    const prior = previous.current
+    previous.current = {sessionKey: session.sessionKey, epoch: session.epoch, pending: session.pending}
+    const startingTransition = !prior.pending && session.pending
+    if (!prior.sessionKey || (prior.epoch === session.epoch && !startingTransition)) return
+    queryClient.removeQueries({predicate: ({queryKey}) => {
+      const [kind, key] = queryKey
+      if (kind === 'portal-manifest') return queryKey[4] === prior.epoch
+      if (kind === 'portal-applications') return queryKey[2] === prior.epoch
+      return (kind === 'portal-profile' || kind === 'portal-summary') && key === prior.sessionKey
+    }})
+  }, [queryClient, session.epoch, session.pending, session.sessionKey])
+
   const [now, refreshClock] = useReducer(() => Date.now(), undefined, () => Date.now())
   const query = useQuery({
     queryKey: ['portal-applications', session.sessionKey, session.epoch],
@@ -35,17 +50,18 @@ export function usePortalApplications() {
       const keys = applicationKeys(result, identity!.tenantId, identity!.subject)
       return {keys, expiresAt: Date.parse(result.expiresAt)}
     },
-    staleTime: 0,
+    staleTime: 15_000,
     refetchInterval: 15_000,
     refetchIntervalInBackground: true,
-    refetchOnWindowFocus: true,
+    // The visibility transition below owns both the lease check and its single refresh.
+    refetchOnWindowFocus: false,
     retry: false,
   })
   const expiresAt = query.data?.expiresAt
   const refetch = query.refetch
   useEffect(() => {
-    if (expiresAt === undefined) return
-    const update = () => { refreshClock(); void refetch() }
+    if (session.pending || expiresAt === undefined) return
+    const update = () => { refreshClock(); void refetch({cancelRefetch: false}) }
     const timer = window.setTimeout(update, Math.max(0, expiresAt - Date.now()))
     const resume = () => { if (document.visibilityState === 'visible') update() }
     document.addEventListener('visibilitychange', resume)
@@ -53,7 +69,7 @@ export function usePortalApplications() {
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', resume)
     }
-  }, [expiresAt, refetch])
+  }, [expiresAt, refetch, session.pending])
   const expired = expiresAt !== undefined && expiresAt <= now
   return {
     data: expired || query.isError ? undefined : query.data?.keys,
@@ -63,4 +79,21 @@ export function usePortalApplications() {
     isSuccess: query.isSuccess && !expired,
     refetch,
   }
+}
+
+const PortalApplicationsContext = createContext<ReturnType<typeof usePortalApplicationsQuery> | null>(null)
+
+function PortalApplicationsProvider({children}: PropsWithChildren) {
+  const value = usePortalApplicationsQuery()
+  return createElement(PortalApplicationsContext.Provider, {value}, children)
+}
+
+export function PortalApplicationsBoundary({children}: PropsWithChildren) {
+  return useContext(PortalApplicationsContext) ? children : createElement(PortalApplicationsProvider, null, children)
+}
+
+export function usePortalApplications() {
+  const value = useContext(PortalApplicationsContext)
+  if (!value) throw new Error('PortalApplicationsBoundary is required')
+  return value
 }
