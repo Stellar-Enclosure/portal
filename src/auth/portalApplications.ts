@@ -57,6 +57,7 @@ export function usePortalApplications() {
   const expired = expiresAt !== undefined && expiresAt <= now
   return {
     data: expired || query.isError ? undefined : query.data?.keys,
+    refreshingKeys: expired && !query.isError ? query.data?.keys : undefined,
     isError: query.isError,
     isPending: query.isPending || expired && !query.isError,
     isSuccess: query.isSuccess && !expired,

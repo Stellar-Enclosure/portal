@@ -75,7 +75,8 @@ describe('ChildRoutePage', () => {
     expect(screen.getByTestId('wujie-host-yuheng').closest('.portal-child-stage')).not.toBeNull()
     expect(vi.mocked(startApp)).toHaveBeenCalledWith(expect.objectContaining({
       url: expect.stringMatching(/\/dashboard$/),
-      props: expect.objectContaining({resourceContext: {issuer: signedIdentity.issuer, tenantId: '101', resource: manifest().resource}}),
+      props: expect.objectContaining({resourceContext: {issuer: signedIdentity.issuer, tenantId: '101', resource: manifest().resource,
+        subject: signedIdentity.subject}}),
     }))
   })
 

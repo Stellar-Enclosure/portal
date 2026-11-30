@@ -93,6 +93,35 @@ describe('Portal shell', () => {
     await waitFor(() => expect(screen.queryByRole('menuitem', {name:/天枢/})).not.toBeInTheDocument())
   })
 
+  it('keeps the existing child hidden until its expired Portal grant is refreshed', async () => {
+    vi.useFakeTimers({toFake: ['Date']})
+    const now = Date.now()
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => manifest()))
+    mock.read.mockReturnValue(signed)
+    const directory = {tenantId: '101', subject: 'person', applications: [{applicationCode: 'tianquan-shoubing'}]}
+    let finishRefresh!: (value: typeof directory & {expiresAt: string}) => void
+    const refresh = new Promise<typeof directory & {expiresAt: string}>(resolve => { finishRefresh = resolve })
+    mock.portalAuth.loadApplications.mockResolvedValueOnce({...directory, expiresAt: new Date(now + 5_000).toISOString()})
+      .mockReturnValue(refresh)
+    renderPortal(true, '/xingyuan/tianquan-shoubing/overview')
+    const host = await screen.findByTestId('wujie-host-tianquan-shoubing')
+    expect(host).toBeVisible()
+
+    vi.setSystemTime(now + 10_000)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(host).toBeInTheDocument()
+    expect(host).not.toBeVisible()
+
+    await act(async () => finishRefresh({...directory, expiresAt: new Date(now + 60_000).toISOString()}))
+    await waitFor(() => expect(host).toBeVisible())
+    expect(screen.getByTestId('wujie-host-tianquan-shoubing')).toBe(host)
+
+    mock.portalAuth.loadApplications.mockResolvedValue({...directory, applications: [], expiresAt: new Date(now + 60_000).toISOString()})
+    fireEvent(document, new Event('visibilitychange'))
+    await waitFor(() => expect(host).not.toBeInTheDocument())
+  })
+
   it('keeps parameterized child routes out of the APP menu while resolving object tabs', async () => {
     mock.read.mockReturnValue(signed)
     const ChildCatalog = () => {

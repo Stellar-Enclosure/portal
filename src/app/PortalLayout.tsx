@@ -165,7 +165,8 @@ function PortalShellInner({ children }: PropsWithChildren) {
   const showAppSidebar = resolvedKind === 'app-workbench' && activeWorkbenchKey !== undefined
   const isChildBusinessPage = resolvedKind === 'app-page' || location.pathname.startsWith('/xingyuan/') && !activeWorkbenchKey
 
-  const activeCatalog = activeWorkbenchKey ? workbench.catalogs[activeWorkbenchKey] : undefined
+  const activeCatalog = activeWorkbenchKey && applications.data?.includes(activeWorkbenchKey)
+    ? workbench.catalogs[activeWorkbenchKey] : undefined
   const appSidebarItems = useMemo(
     () => (activeWorkbenchKey ? buildAppSidebarItems(activeWorkbenchKey, activeCatalog) : []),
     [activeWorkbenchKey, activeCatalog],

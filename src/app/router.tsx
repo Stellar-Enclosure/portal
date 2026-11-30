@@ -147,6 +147,12 @@ const AppWorkbenchOverview = ({ platformKey }: { readonly platformKey: PlatformK
   )
 }
 
+const RetainedAuthorizedChild = ({ authorized, children }: PropsWithChildren<{ authorized: boolean }>) => {
+  const [admitted, setAdmitted] = useState(authorized)
+  if (authorized && !admitted) setAdmitted(true)
+  return authorized || admitted ? children : null
+}
+
 const WorkbenchStageRouter = () => {
   const session = usePortalSession()
   const workbench = useOptionalWorkbenchNavigation()!
@@ -193,12 +199,14 @@ const WorkbenchStageRouter = () => {
       {applications.isError && <Result status="error" title="应用权限加载失败"
         extra={<Button onClick={() => void applications.refetch()}>重试</Button>} />}
       {hasSession && !applications.isError && effectiveMountedApps.map((appKey) => {
-        if (!isPlatformKey(appKey) || !applications.data?.includes(appKey)) return null
+        if (!isPlatformKey(appKey)) return null
+        const authorized = applications.data?.includes(appKey) === true
+        if (!authorized && !applications.refreshingKeys?.includes(appKey)) return null
         const isCurrentAppPage = resolved.kind === 'app-page' && resolved.platformKey === appKey
         const isCurrentWorkbench = resolved.kind === 'app-workbench' && resolved.platformKey === appKey
         const isAgentYaoguang = isAgentView && appKey === 'yaoguang'
         const isWorkbenchPendingAuth = isCurrentWorkbench && workbench.catalogs[appKey]?.status !== 'ready'
-        const isVisible = isCurrentAppPage || isAgentYaoguang || isWorkbenchPendingAuth
+        const isVisible = authorized && (isCurrentAppPage || isAgentYaoguang || isWorkbenchPendingAuth)
         const activeTabForApp =
           workbench.state.tabs.find((tab) => tab.appId === appKey && tab.tabKey === workbench.state.activeTabKey) ??
           workbench.state.tabs.find((tab) => tab.appId === appKey && !tab.isWorkbench)
@@ -214,25 +222,26 @@ const WorkbenchStageRouter = () => {
             : undefined
 
         return (
-          <div
-            key={`${session.epoch}:${appKey}`}
-            className={isAgentYaoguang ? 'portal-child-slot portal-child-slot-agent' : 'portal-child-slot'}
-            style={isVisible ? { display: 'flex', flex: '1 1 0', minHeight: 0 } : { display: 'none' }}
-            data-workbench-mounted-app={appKey}
-            data-workbench-init-only={isCurrentWorkbench ? 'true' : undefined}
-          >
-            <AuthorizedChild
-              platformKey={appKey}
-              pathname={targetPath}
-              identity={session.identity!}
-              epoch={session.epoch}
-              active={isVisible}
-              activeTabKey={childTabKey}
-              onCatalogUpdate={workbench.reportCatalog}
-              onNavigationRequest={workbench.handleChildNavRequest}
-              onPortReady={workbench.registerPort}
-            />
-          </div>
+          <RetainedAuthorizedChild key={`${session.epoch}:${appKey}`} authorized={authorized}>
+            <div
+              className={isAgentYaoguang ? 'portal-child-slot portal-child-slot-agent' : 'portal-child-slot'}
+              style={isVisible ? { display: 'flex', flex: '1 1 0', minHeight: 0 } : { display: 'none' }}
+              data-workbench-mounted-app={appKey}
+              data-workbench-init-only={isCurrentWorkbench ? 'true' : undefined}
+            >
+              <AuthorizedChild
+                platformKey={appKey}
+                pathname={targetPath}
+                identity={session.identity!}
+                epoch={session.epoch}
+                active={isVisible}
+                activeTabKey={childTabKey}
+                onCatalogUpdate={workbench.reportCatalog}
+                onNavigationRequest={workbench.handleChildNavRequest}
+                onPortReady={workbench.registerPort}
+              />
+            </div>
+          </RetainedAuthorizedChild>
         )
       })}
     </PortalLayout>
