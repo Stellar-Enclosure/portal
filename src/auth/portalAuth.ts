@@ -41,13 +41,18 @@ function loadConfig(text: string | undefined, origin: string, basePath: string):
 export function createPortalAuth(configText: string | undefined, origin: string, basePath: string,
   options: Omit<PublicOAuthClientOptions, 'registrations' | 'activeResource'> = {}) {
   const config = loadConfig(configText, origin, basePath)
-  const client = config ? createPublicOAuthClient({ ...options, registrations: config.registrations, activeResource: config.activeResource }) : undefined
+  let loggingOut = false
+  const client = config ? createPublicOAuthClient({ ...options,
+    navigate: options.navigate ?? (url => {
+      if (loggingOut) window.location.replace(url)
+      else window.location.assign(url)
+    }),
+    registrations: config.registrations, activeResource: config.activeResource }) : undefined
   const registrations = config?.registrations ?? []
   const tenants = Object.freeze(registrations.map(r => r.tenantId))
   let selected = registrations.find(r => r.id === config?.activeResource)
   let generation = 0
   let reauthenticate = false
-  let loggingOut = false
   let snapshot: PortalSession = { tenants, tenantId: selected?.tenantId, epoch: 0, pending: false }
   const subscribers = new Set<() => void>()
   let completion: { url: string; result: Promise<string> } | undefined

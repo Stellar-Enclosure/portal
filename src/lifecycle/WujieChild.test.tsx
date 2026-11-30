@@ -22,7 +22,7 @@ const context: ChildContext = {
   routeIntent: '/xingyuan/tianquan-shoubing/overview',
   scopeDisplay: 'default',
   hostVersion: '0.0.1',
-  resourceContext: {issuer: 'https://identity.example/tenants/101', tenantId: '101', resource: manifest.resource},
+  resourceContext: {issuer: 'https://identity.example/tenants/101', tenantId: '101', resource: manifest.resource, subject: 'person'},
 }
 
 afterEach(() => {

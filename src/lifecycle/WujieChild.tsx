@@ -167,7 +167,7 @@ export const WujieChild = ({
   }, [onState, onCatalogUpdate, onNavigationRequest, onPortReady, active])
 
   const { routeIntent, resourceContext, scopeDisplay, hostVersion } = context
-  const { issuer, tenantId, resource } = resourceContext ?? {}
+  const { issuer, tenantId, resource, subject } = resourceContext ?? {}
   const mountRouteIntent = manifest.contractVersion === 'workbench-1' ? undefined : routeIntent
 
   useEffect(() => {
@@ -337,7 +337,7 @@ export const WujieChild = ({
         routeIntent: mountRouteIntent,
         scopeDisplay,
         hostVersion: hostVersion ?? PORTAL_HOST_VERSION,
-        resourceContext: { issuer, tenantId, resource },
+        resourceContext: { issuer, tenantId, resource, subject },
       },
       manifest.contractVersion,
       scopedHost,
@@ -465,7 +465,7 @@ export const WujieChild = ({
         reportCleaned()
       }
     }
-  }, [mountRouteIntent, issuer, tenantId, resource, scopeDisplay, hostVersion, manifest.key, manifest.url, manifest.resource, manifest.version, manifest.displayName, manifest.contractVersion])
+  }, [mountRouteIntent, issuer, tenantId, resource, subject, scopeDisplay, hostVersion, manifest.key, manifest.url, manifest.resource, manifest.version, manifest.displayName, manifest.contractVersion])
 
   useEffect(() => {
     if (manifest.contractVersion !== 'workbench-1' || !attachedPort) {
