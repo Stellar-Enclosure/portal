@@ -10,7 +10,7 @@ import {PortalRouter} from './router'
 import {useOptionalWorkbenchNavigation} from './workbench/WorkbenchTabs'
 
 const mock = vi.hoisted(() => ({
-  portalAuth: {login: vi.fn(), logout: vi.fn(), completeRedirect: vi.fn(), loadApplications: vi.fn()},
+  portalAuth: {login: vi.fn(), logout: vi.fn(), completeRedirect: vi.fn(), loadApplications: vi.fn(), loadProfile: vi.fn()},
   read: vi.fn<() => PortalSession>(),
   subscriptions: new Set<() => void>(),
 }))
@@ -35,6 +35,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   window.sessionStorage.clear()
   mock.read.mockReturnValue(anonymous)
+  mock.portalAuth.loadProfile.mockResolvedValue({subject: 'person', username: 'test-admin', tenantId: '101', displayName: '测试管理员', version: 1})
   mock.portalAuth.loadApplications.mockResolvedValue({tenantId:'101', subject:'person', expiresAt:new Date(Date.now()+60000).toISOString(),
     applications:['tianquan-shoubing','tianquan-jianshen','yuheng','tianshu','yaoguang','tianji'].map(applicationCode => ({applicationCode}))})
 })
@@ -169,8 +170,8 @@ describe('Portal shell', () => {
     change({...signed, identity: {...identity, tenantId: '102', issuer: 'https://issuer.example/tenants/102'}, epoch: 4})
     expect(await screen.findByTestId('wujie-host-tianquan-shoubing')).toBeInTheDocument()
     openMenu()
-    fireEvent.click(await screen.findByRole('menuitem', {name: /退出当前门户/}))
-    expect(mock.portalAuth.logout).toHaveBeenCalledWith(false)
+    fireEvent.click(await screen.findByRole('menuitem', {name: /退出登录/}))
+    expect(mock.portalAuth.logout).toHaveBeenCalledWith()
     change({...anonymous, epoch: 5})
     expect(screen.queryByTestId('wujie-host-tianquan-shoubing')).not.toBeInTheDocument()
     expect(window.sessionStorage.length).toBe(0)
@@ -254,8 +255,11 @@ it('uses the installed SDK for a tenant switch and reload, and rejects a second 
   expect(opts.replaceLocation).toHaveBeenCalledWith(b.redirectUri)
   expect(opts.fetch.mock.calls.map(([url]) => url)).toEqual([b.tokenEndpoint, b.jwksUri])
   await expect(reloaded.completeRedirect(callback.href)).rejects.toMatchObject({code: 'INVALID_CALLBACK'})
-  reloaded.logout(true)
-  expect(opts.navigate.mock.lastCall![0]).toBe(b.issuer + '/logout')
+  opts.fetch.mockResolvedValueOnce(new Response(JSON.stringify({csrfToken: 'test-logout-csrf'})))
+    .mockResolvedValueOnce(new Response(null, {status: 204}))
+  await reloaded.logout()
+  expect(new URL(opts.navigate.mock.lastCall![0]).pathname).toBe(new URL(b.authorizationEndpoint).pathname)
+  expect(new URL(opts.navigate.mock.lastCall![0]).searchParams.get('prompt')).toBe('login')
   expect(reloaded.getSnapshot().identity).toBeUndefined()
   const nextVisit = create()
   await nextVisit.login('/', '102')

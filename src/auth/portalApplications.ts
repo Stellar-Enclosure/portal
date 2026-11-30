@@ -26,7 +26,7 @@ export function applicationKeys(value: PortalApplications, tenantId: string, sub
 export function usePortalApplications() {
   const session = usePortalSession()
   const identity = session.identity
-  const [, refreshClock] = useReducer((revision: number) => revision + 1, 0)
+  const [now, refreshClock] = useReducer(() => Date.now(), undefined, () => Date.now())
   const query = useQuery({
     queryKey: ['portal-applications', session.sessionKey, session.epoch],
     enabled: Boolean(identity && !session.pending),
@@ -54,7 +54,7 @@ export function usePortalApplications() {
       document.removeEventListener('visibilitychange', resume)
     }
   }, [expiresAt, refetch])
-  const expired = expiresAt !== undefined && expiresAt <= Date.now()
+  const expired = expiresAt !== undefined && expiresAt <= now
   return {
     data: expired || query.isError ? undefined : query.data?.keys,
     isError: query.isError,

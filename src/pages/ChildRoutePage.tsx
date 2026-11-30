@@ -153,7 +153,7 @@ export const AuthorizedChild = ({
       platformKey,
       routeIntent: pathname,
       scopeDisplay: identity.tenantId,
-      resourceContext: { issuer: identity.issuer, tenantId: identity.tenantId, resource: manifestQuery.data.resource },
+      resourceContext: { issuer: identity.issuer, tenantId: identity.tenantId, resource: manifestQuery.data.resource, subject: identity.subject },
       hostVersion: PORTAL_HOST_VERSION,
     })
     const instanceKey =

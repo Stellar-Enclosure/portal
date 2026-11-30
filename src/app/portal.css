@@ -174,6 +174,21 @@
   margin-bottom: 8px;
 }
 
+.portal-profile-page { width: 100%; max-width: 1000px; margin: 0 auto; padding: 12px; }
+.portal-profile-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
+.portal-profile-heading h3 { margin: 0; }
+.portal-profile-columns { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 24px; align-items: start; }
+.portal-profile-details { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.portal-profile-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
+.portal-profile-summary .ant-avatar { background: #eaf0fd; color: #315acb; }
+
+@media (max-width: 760px) {
+  .portal-profile-page { padding: 0; }
+  .portal-profile-columns { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .portal-profile-fields { grid-template-columns: minmax(0, 1fr); }
+  .portal-profile-heading { margin-bottom: 16px; }
+}
+
 @media (max-width: 760px) {
   .portal-stage-content {
     padding: 12px;

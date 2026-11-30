@@ -9,6 +9,7 @@ import { isPlatformKey, type PlatformKey } from '../../manifest/types'
 export type ResolvedWorkbenchLocation =
   | { readonly kind: 'home'; readonly canonicalUrl: '/' }
   | { readonly kind: 'agent'; readonly canonicalUrl: '/agent' }
+  | { readonly kind: 'profile'; readonly canonicalUrl: '/profile' }
   | { readonly kind: 'standalone'; readonly platformKey: PlatformKey; readonly canonicalUrl: string }
   | { readonly kind: 'auth-callback'; readonly canonicalUrl: string }
   | {
@@ -176,6 +177,9 @@ export function resolveWorkbenchUrl(
   }
   if (path === '/agent') {
     return { kind: 'agent', canonicalUrl: '/agent' }
+  }
+  if (path === '/profile') {
+    return { kind: 'profile', canonicalUrl: '/profile' }
   }
   if (path.startsWith('/auth/oidc/callback/')) {
     return { kind: 'auth-callback', canonicalUrl: `${path}${search}` }

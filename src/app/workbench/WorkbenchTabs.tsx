@@ -19,7 +19,7 @@ import type {
   WorkbenchPort,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { usePortalSession } from '../../auth/portalAuth'
-import type { PlatformKey } from '../../manifest/types'
+import { isPlatformKey, type PlatformKey } from '../../manifest/types'
 import {
   initialWorkbenchNavigationState,
   workbenchNavigationReducer,
@@ -126,7 +126,7 @@ export function WorkbenchNavigationProvider({ children }: { readonly children: R
       const targetTab = state.tabs.find((tab) => tab.tabKey === tabKey)
       const next = workbenchNavigationReducer(state, { type: 'CLOSE_TAB', tabKey })
       dispatch({ type: 'CLOSE_TAB', tabKey })
-      if (targetTab) {
+      if (targetTab && isPlatformKey(targetTab.appId)) {
         const remainingForApp = next.tabs.some((tab) => tab.appId === targetTab.appId)
         if (!remainingForApp) {
           portsRef.current[targetTab.appId] = undefined
@@ -144,7 +144,7 @@ export function WorkbenchNavigationProvider({ children }: { readonly children: R
     (tabKey: string) => {
       const targetTab = state.tabs.find((tab) => tab.tabKey === tabKey)
       if (!targetTab) return
-      const port = portsRef.current[targetTab.appId]
+      const port = isPlatformKey(targetTab.appId) ? portsRef.current[targetTab.appId] : undefined
       if (port && !targetTab.isWorkbench) {
         const check = port.checkLeave({ reason: 'close', tabKey })
         if (check.ok && (check.dirty || check.pendingMutation)) {
@@ -245,7 +245,7 @@ export function WorkbenchNavigationProvider({ children }: { readonly children: R
   const mountedApps = useMemo(() => {
     const keys = new Set<PlatformKey>()
     for (const tab of state.tabs) {
-      keys.add(tab.appId)
+      if (isPlatformKey(tab.appId)) keys.add(tab.appId)
     }
     if (resolvedLocation.kind === 'app-workbench' || resolvedLocation.kind === 'app-page') {
       keys.add(resolvedLocation.platformKey)

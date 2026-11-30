@@ -1,7 +1,7 @@
 import { Button, Card, Result, Space, Typography } from 'antd'
 import { useEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { relayPublicOAuthPopupCode } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import { isPublicOAuthSilentFrame, relayPublicOAuthPopupCode } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import {usePortalApplications} from '../auth/portalApplications'
 import { PORTAL_CALLBACK_ROUTE, portalAuth, usePortalSession } from '../auth/portalAuth'
 import { standaloneEntry } from '../manifest/loader'
@@ -10,6 +10,7 @@ import { AgentPage } from '../pages/AgentPage'
 import { AuthorizedChild } from '../pages/ChildRoutePage'
 import { PORTAL_PLATFORM_ITEMS, PortalHomePage } from '../pages/PortalHomePage'
 import { PortalLayout } from './PortalLayout'
+import { PortalProfilePage } from '../pages/PortalProfilePage'
 import { WorkbenchNavigationProvider, useOptionalWorkbenchNavigation } from './workbench/WorkbenchTabs'
 import { defaultAppTitle } from './workbench/workbenchRoutes'
 
@@ -32,6 +33,12 @@ const OAuthCallbackPage = () => {
   const [callback] = useState(() => window.location.href)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
+    if (isPublicOAuthSilentFrame()) {
+      void Promise.resolve().then(() => {
+        relayPublicOAuthPopupCode(window.location.origin + window.location.pathname, window)
+      }).catch(() => setFailed(true))
+      return
+    }
     let current = true
     void portalAuth.completeRedirect(callback).then(
       (returnTo) => {
@@ -63,20 +70,16 @@ const ChildOAuthPopupCallbackPage = () => {
     const href = window.location.href
     if (relayedRef.current === href) return
     relayedRef.current = href
-    if (!isPlatformKey(platformKey) || !registrationId || !REGISTRATION_ID_PATTERN.test(registrationId)) {
-      setStatus('failed')
-      return
-    }
-    try {
+    void Promise.resolve().then(() => {
+      if (!isPlatformKey(platformKey) || !registrationId || !REGISTRATION_ID_PATTERN.test(registrationId)) {
+        throw new Error('INVALID_CALLBACK')
+      }
       const expected = new URL(
         `${import.meta.env.BASE_URL}auth/oidc/child-popup/${encodeURIComponent(platformKey)}/${encodeURIComponent(registrationId)}`,
         window.location.origin,
       ).href
       relayPublicOAuthPopupCode(expected, window)
-      setStatus('done')
-    } catch {
-      setStatus('failed')
-    }
+    }).then(() => setStatus('done'), () => setStatus('failed'))
   }, [platformKey, registrationId])
 
   return (
@@ -98,6 +101,7 @@ const RequirePortalSession = ({children}: PropsWithChildren) => {
     void portalAuth.login(returnTo)
   }, [session.identity, session.pending, session.error, returnTo])
   if (session.identity && !session.pending) return children
+  if (session.loggingOut) return <Result status="info" title="正在安全退出" />
   return <Result status={session.error ? 'error' : 'info'}
     title={session.error ? '无法完成登录' : '正在前往统一身份登录'}
     extra={session.error && <Button type="primary" onClick={() => void portalAuth.login(returnTo)}>重新登录</Button>} />
@@ -166,6 +170,11 @@ const WorkbenchStageRouter = () => {
     <PortalLayout>
       {resolved.kind === 'home' && <PortalHomePage allowedPlatformKeys={applications.isError ? [] : applications.data ?? []} scope={session.sessionKey} />}
       {isAgentView && <AgentPage hasSession={hasSession} />}
+      {workbench.state.tabs.some(tab => tab.appId === 'portal' && tab.pageId === 'profile') && (
+        <div key={session.sessionKey} style={resolved.kind === 'profile' ? undefined : { display: 'none' }}>
+          <PortalProfilePage />
+        </div>
+      )}
       {resolved.kind === 'app-workbench' && applications.data?.includes(resolved.platformKey) && !applications.isError && workbench.catalogs[resolved.platformKey]?.status === 'ready' && <AppWorkbenchOverview platformKey={resolved.platformKey} />}
       {resolved.kind === 'not-found' && (
         <Result status="404" title="页面不存在" subTitle="请从左侧平台菜单进入页面。" />

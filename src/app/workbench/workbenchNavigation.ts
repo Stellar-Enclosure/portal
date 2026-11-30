@@ -4,7 +4,7 @@ import { defaultAppTitle, resolveWorkbenchUrl, type ResolvedWorkbenchLocation } 
 
 export interface WorkbenchTab {
   readonly tabKey: string
-  readonly appId: PlatformKey
+  readonly appId: PlatformKey | 'portal'
   readonly pageId: string
   readonly isWorkbench: boolean
   readonly target: RouteTarget
@@ -69,6 +69,24 @@ const applyLocationOpen = (
   requestedTitle?: string,
 ): WorkbenchNavigationState => {
   const nextNavigationId = state.navigationId + 1
+
+  if (location.kind === 'profile') {
+    const tabKey = '["portal","profile"]'
+    const tab: WorkbenchTab = {
+      tabKey, appId: 'portal', pageId: 'profile', isWorkbench: false,
+      target: { path: '/profile', search: '' }, canonicalUrl: '/profile',
+      title: '个人资料', status: 'active',
+    }
+    const tabs = state.tabs.some((entry) => entry.tabKey === tabKey)
+      ? state.tabs.map((entry) => entry.tabKey === tabKey ? tab : entry)
+      : [...state.tabs, tab]
+    return {
+      ...state, navigationId: nextNavigationId,
+      tabs: suspendNonActiveTabs(tabs, tabKey), activeFixedEntry: undefined,
+      activeTabKey: tabKey, lastError: undefined,
+      historyEffect: { mode: historyMode, url: '/profile', navigationId: nextNavigationId },
+    }
+  }
 
   if (location.kind === 'home' || location.kind === 'agent') {
     return {
@@ -217,7 +235,7 @@ export function workbenchNavigationReducer(
         ? state.tabs.map((tab) => {
             if (tab.tabKey !== action.tabKey) return tab
             if (nextStatus === 'denied' && tab.titleOverride !== undefined) {
-              return { ...tab, status: nextStatus, title: defaultAppTitle(tab.appId), titleOverride: undefined }
+              return { ...tab, status: nextStatus, title: tab.appId === 'portal' ? '个人资料' : defaultAppTitle(tab.appId), titleOverride: undefined }
             }
             return { ...tab, status: nextStatus }
           })

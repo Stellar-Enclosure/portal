@@ -2,6 +2,10 @@ import {defineResources, defineMessages} from '@stellar-enclosure/stellar-enclos
 
 export const resources = defineResources([
   {
+    key: 'portal.page.profile', type: 'PAGE', target: {route: '/profile'}, access: 'PUBLIC',
+    i18n: {pageCode: 'portal.web.permissions', labelKey: 'portal.page.profile'},
+  },
+  {
     "key": "portal.app.shell",
     "type": "APP",
     "target": {
@@ -65,24 +69,12 @@ export const resources = defineResources([
     "key": "portal.button.logout",
     "type": "BUTTON",
     "target": {
-      "action": "localLogout"
+      "action": "logout"
     },
     "access": "PUBLIC",
     "i18n": {
       "pageCode": "portal.web.permissions",
       "labelKey": "portal.button.logout"
-    }
-  },
-  {
-    "key": "portal.button.ssoLogout",
-    "type": "BUTTON",
-    "target": {
-      "action": "ssoLogout"
-    },
-    "access": "PUBLIC",
-    "i18n": {
-      "pageCode": "portal.web.permissions",
-      "labelKey": "portal.button.ssoLogout"
     }
   },
   {
@@ -173,6 +165,10 @@ export const resources = defineResources([
 
 export const messages = defineMessages([
   {
+    pageCode: 'portal.web.permissions', key: 'portal.page.profile', defaultLocale: 'zh-CN',
+    defaults: {'zh-CN': '个人资料', 'en-US': 'Personal profile'},
+  },
+  {
     "pageCode": "portal.web.permissions",
     "key": "portal.app.shell",
     "defaultLocale": "en-US",
@@ -218,14 +214,6 @@ export const messages = defineMessages([
     "defaultLocale": "en-US",
     "defaults": {
       "en-US": "logout"
-    }
-  },
-  {
-    "pageCode": "portal.web.permissions",
-    "key": "portal.button.ssoLogout",
-    "defaultLocale": "en-US",
-    "defaults": {
-      "en-US": "ssoLogout"
     }
   },
   {

@@ -6,10 +6,12 @@ import { useLocation } from 'react-router-dom'
 import type { AppPageDescriptor } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import {usePortalApplications} from '../auth/portalApplications'
 import { portalAuth, usePortalSession } from '../auth/portalAuth'
+import { usePortalProfile } from '../auth/portalProfile'
 import { standaloneEntry } from '../manifest/loader'
 import type { PlatformKey } from '../manifest/types'
 import { PORTAL_PLATFORM_ITEMS, type PortalPlatformItem } from '../pages/PortalHomePage'
 import { resources } from '../permissions/resources'
+import { ProfileAvatar } from '../pages/PortalProfilePage'
 import {
   WorkbenchNavigationProvider,
   WorkbenchTabs,
@@ -22,7 +24,7 @@ import './portal.css'
 const errors = {
   LOGIN_FAILED: '无法启动授权，请重新登录',
   CALLBACK_FAILED: '授权回调无效或已过期，请重新登录',
-  LOGOUT_FAILED: '无法打开统一退出页面，请重试',
+  LOGOUT_FAILED: '退出未完成，请重试',
 } as const
 
 const DOMAINS: readonly PortalPlatformItem['domain'][] = ['平台治理', '身份与权限', '知识与协作']
@@ -70,6 +72,7 @@ const buildAppSidebarItems = (
 function PortalShellInner({ children }: PropsWithChildren) {
   const session = usePortalSession()
   const user = session.identity
+  const profile = usePortalProfile()
   const applications = usePortalApplications()
   const location = useLocation()
   const screens = Grid.useBreakpoint()
@@ -106,11 +109,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
       void portalAuth.login(returnTo, tenantId)
     })
   }
-  const signOut = (sso: boolean) => {
-    workbench.requestTenantOrLogoutReset(() => {
-      portalAuth.logout(sso)
-    })
-  }
+  const signOut = () => { void portalAuth.logout() }
 
   const tenantChoices = session.tenants
     .filter((id) => id !== session.tenantId)
@@ -123,9 +122,10 @@ function PortalShellInner({ children }: PropsWithChildren) {
 
   const userMenuItems: MenuProps['items'] = user
     ? [
+        { key: 'profile', label: '个人资料', icon: <UserOutlined />, onClick: () => workbench.openUrl('/profile') },
         ...tenantChoices,
-        { key: 'logout', label: '退出当前门户', icon: <LogoutOutlined />, onClick: () => signOut(false) },
-        { key: 'sso-logout', label: '统一退出（SSO）', icon: <LogoutOutlined />, onClick: () => signOut(true) },
+        { type: 'divider' },
+        { key: 'logout', label: '退出登录', danger: true, icon: <LogoutOutlined />, onClick: signOut },
       ]
     : []
 
@@ -204,8 +204,8 @@ function PortalShellInner({ children }: PropsWithChildren) {
           <div className="portal-brandbar-right">
             {user ? (
               <Dropdown menu={{ items: userMenuItems }} trigger={['click']}>
-                <Button type="text" aria-label="用户菜单" icon={<UserOutlined aria-hidden="true" />}>
-                  {user.displayName ?? user.username ?? '当前用户'}
+                <Button type="text" aria-label="用户菜单" icon={<ProfileAvatar url={profile.data?.avatarUrl} />}>
+                  {profile.data?.displayName ?? user.displayName ?? user.username ?? '当前用户'}
                 </Button>
               </Dropdown>
             ) : (
@@ -292,10 +292,10 @@ function PortalShellInner({ children }: PropsWithChildren) {
                 <div style={{ padding: 12 }}>
                   <Typography.Text type="secondary">
                     {activeCatalog?.status === 'denied'
-                      ? '请先在右侧完成应用授权，或确认当前账号拥有该应用菜单权限'
+                      ? '当前账号无权访问此应用'
                       : activeCatalog?.status === 'failed'
                         ? '应用目录加载失败'
-                        : '正在初始化应用授权与菜单…'}
+                        : '正在加载应用菜单…'}
                   </Typography.Text>
                 </div>
               )}
