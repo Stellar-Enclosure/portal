@@ -39,6 +39,7 @@ describe('workbenchRoutes resolution and normalization', () => {
   it('resolves fixed entries, app workbenches, and static-over-dynamic descriptors', () => {
     expect(resolveWorkbenchUrl('/')).toMatchObject({ kind: 'home', canonicalUrl: '/' })
     expect(resolveWorkbenchUrl('/agent')).toMatchObject({ kind: 'agent', canonicalUrl: '/agent' })
+    expect(sanitizeReturnTo('/profile')).toBe('/profile')
     expect(resolveWorkbenchUrl('/xingyuan/tianshu/workbench')).toMatchObject({
       kind: 'app-workbench',
       platformKey: 'tianshu',

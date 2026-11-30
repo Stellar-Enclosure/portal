@@ -259,6 +259,7 @@ export function sanitizeReturnTo(rawReturnTo: string | null | undefined): string
   if (
     resolved.kind === 'home' ||
     resolved.kind === 'agent' ||
+    resolved.kind === 'profile' ||
     resolved.kind === 'standalone' ||
     resolved.kind === 'app-workbench' ||
     resolved.kind === 'app-page'
