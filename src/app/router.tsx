@@ -201,7 +201,7 @@ const WorkbenchStageRouter = () => {
       {hasSession && !applications.isError && effectiveMountedApps.map((appKey) => {
         if (!isPlatformKey(appKey)) return null
         const authorized = applications.data?.includes(appKey) === true
-        if (!authorized && !applications.refreshingKeys?.includes(appKey)) return null
+        if (!authorized && !applications.expiredKeys?.includes(appKey)) return null
         const isCurrentAppPage = resolved.kind === 'app-page' && resolved.platformKey === appKey
         const isCurrentWorkbench = resolved.kind === 'app-workbench' && resolved.platformKey === appKey
         const isAgentYaoguang = isAgentView && appKey === 'yaoguang'

@@ -50,34 +50,34 @@ function usePortalApplicationsQuery() {
       const keys = applicationKeys(result, identity!.tenantId, identity!.subject)
       return {keys, expiresAt: Date.parse(result.expiresAt)}
     },
-    staleTime: 15_000,
-    refetchInterval: 15_000,
-    refetchIntervalInBackground: true,
-    // The visibility transition below owns both the lease check and its single refresh.
+    staleTime: Infinity,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchOnMount: false,
     retry: false,
   })
   const expiresAt = query.data?.expiresAt
-  const refetch = query.refetch
   useEffect(() => {
     if (session.pending || expiresAt === undefined) return
-    const update = () => { refreshClock(); void refetch({cancelRefetch: false}) }
-    const timer = window.setTimeout(update, Math.max(0, expiresAt - Date.now()))
-    const resume = () => { if (document.visibilityState === 'visible') update() }
+    // Expire the grant locally even if the browser delayed a hidden tab's timer.
+    const timer = window.setTimeout(refreshClock, Math.max(0, expiresAt - Date.now()))
+    const resume = () => { if (document.visibilityState === 'visible') refreshClock() }
     document.addEventListener('visibilitychange', resume)
     return () => {
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', resume)
     }
-  }, [expiresAt, refetch, session.pending])
+  }, [expiresAt, session.pending])
   const expired = expiresAt !== undefined && expiresAt <= now
   return {
     data: expired || query.isError ? undefined : query.data?.keys,
-    refreshingKeys: expired && !query.isError ? query.data?.keys : undefined,
+    expiredKeys: expired && !query.isError ? query.data?.keys : undefined,
     isError: query.isError,
-    isPending: query.isPending || expired && !query.isError,
+    isExpired: expired,
+    isFetching: query.isFetching,
+    isPending: query.isPending,
     isSuccess: query.isSuccess && !expired,
-    refetch,
+    refetch: () => query.refetch({cancelRefetch: false}),
   }
 }
 

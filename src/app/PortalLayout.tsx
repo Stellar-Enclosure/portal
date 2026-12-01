@@ -345,6 +345,11 @@ function PortalShellInner({ children }: PropsWithChildren) {
           >
             <div className="portal-content">
               {session.error && <Alert type="error" showIcon title={errors[session.error]} />}
+              {applications.isExpired && !applications.isError && (
+                <Alert type="warning" showIcon title="应用权限已过期" action={
+                  <Button onClick={() => void applications.refetch()} loading={applications.isFetching}>刷新应用权限</Button>
+                } />
+              )}
               {children}
             </div>
           </Layout.Content>
@@ -370,7 +375,11 @@ function PortalShellInner({ children }: PropsWithChildren) {
           <Typography.Text role="status">正在加载应用权限…</Typography.Text>
         ) : applications.isError ? (
           <Alert type="error" title="应用权限加载失败" action={
-            <Button onClick={() => void applications.refetch()}>重试</Button>
+            <Button onClick={() => void applications.refetch()} loading={applications.isFetching}>重试</Button>
+          } />
+        ) : applications.isExpired ? (
+          <Alert type="warning" title="应用权限已过期" action={
+            <Button onClick={() => void applications.refetch()} loading={applications.isFetching}>刷新应用权限</Button>
           } />
         ) : filteredByDomain.length === 0 ? (
           <Typography.Text type="secondary">{drawerSearch ? '没有匹配的应用或业务域' : '当前账号暂无可访问的应用'}</Typography.Text>
