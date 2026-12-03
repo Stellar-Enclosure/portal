@@ -23,7 +23,8 @@ export default defineConfig(async ({mode, command}) => {
 
   return {
     base: basePath,
-    plugins: [react(), egonFaviconPlugin(), ...permissionPlugins],
+    // index.html supplies the base-aware icon URL. The SDK plugin serves and emits the file.
+    plugins: [react(), {...egonFaviconPlugin(), transformIndexHtml: undefined}, ...permissionPlugins],
     publicDir: process.env.PORTAL_PUBLIC_DIR ?? 'public',
     resolve: {
       alias: {

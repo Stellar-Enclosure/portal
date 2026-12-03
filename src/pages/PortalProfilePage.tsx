@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { ApiError } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { portalAuth, usePortalSession } from '../auth/portalAuth'
 import { profileQueryKey, usePortalProfile, type PortalProfile, type ProfileGender, type UpdatePortalProfile } from '../auth/portalProfile'
+import { isPortalAvatarAddress, portalAvatarPath } from '../auth/portalAvatarPath'
 
 interface ProfileForm {
   displayName: string
@@ -21,8 +22,8 @@ const profileValues = (value: PortalProfile): ProfileForm => ({
 
 export function ProfileAvatar({ url, size = 28 }: { readonly url?: string | null; readonly size?: number }) {
   const [loaded, setLoaded] = useState<{ url: string; src: string }>()
-  const privateAvatar = Boolean(url && new URL(url, window.location.origin).origin === window.location.origin
-    && new URL(url, window.location.origin).pathname.startsWith('/api/v1/portal/files/avatar/'))
+  const privateAvatar = Boolean(url && portalAvatarPath(url, window.location.origin))
+  const protectedAddress = Boolean(url && isPortalAvatarAddress(url, window.location.origin))
   useEffect(() => {
     if (!url || !privateAvatar) return
     const controller = new AbortController()
@@ -37,7 +38,8 @@ export function ProfileAvatar({ url, size = 28 }: { readonly url?: string | null
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
   }, [url, privateAvatar])
-  const src = privateAvatar ? loaded && loaded.url === url ? loaded.src : undefined : url || undefined
+  const src = privateAvatar ? loaded && loaded.url === url ? loaded.src : undefined
+    : protectedAddress ? undefined : url || undefined
   return <Avatar size={size} src={src} icon={<UserOutlined />} />
 }
 

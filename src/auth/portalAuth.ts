@@ -5,6 +5,7 @@ import {useSyncExternalStore} from 'react'
 import type {PortalApplications} from './portalApplications'
 import {sanitizeReturnTo} from '../app/workbench/workbenchRoutes'
 import type { PortalProfile, UpdatePortalProfile, UploadedAvatar } from './portalProfile'
+import { portalAvatarPath } from './portalAvatarPath'
 
 const callbackRoute = 'auth/oidc/callback/'
 export const PORTAL_CALLBACK_ROUTE = '/' + callbackRoute + ':registrationId'
@@ -140,11 +141,10 @@ export function createPortalAuth(configText: string | undefined, origin: string,
     loadAvatar: (url: string, signal?: AbortSignal) => {
       if (!client || !selected) throw new Error('请重新登录')
       const authority = client.authority(selected.id)
-      const target = new URL(url, authority.apiBaseUrl)
-      if (target.origin !== new URL(authority.apiBaseUrl).origin
-        || !target.pathname.startsWith('/api/v1/portal/files/avatar/')) throw new Error('头像地址无效')
+      const path = portalAvatarPath(url, authority.apiBaseUrl)
+      if (!path) throw new Error('头像地址无效')
       return createHttpClient({ authority, baseUrl: authority.apiBaseUrl, fetch: options.fetch })
-        .requestBlob(target.pathname, { signal })
+        .requestBlob(path, { signal })
     },
     logout: async () => {
       if (loggingOut) return
