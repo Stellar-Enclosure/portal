@@ -20,3 +20,4 @@ stellar-enclosure-archetypes/.generated.*/
 .generated/
 .ci/
 .stellar-ci/
+.superdesign/tmp/
