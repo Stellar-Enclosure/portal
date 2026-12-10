@@ -9,6 +9,9 @@ import { portalAvatarPath } from './portalAvatarPath'
 
 const callbackRoute = 'auth/oidc/callback/'
 export const PORTAL_CALLBACK_ROUTE = '/' + callbackRoute + ':registrationId'
+const AUTO_LOGIN_GUARD_PREFIX = 'stellar:portal:auto-login-guard:'
+const AUTO_LOGIN_WINDOW_MS = 30_000
+const POST_CALLBACK_GRACE_MS = 15_000
 
 interface PortalAuthConfig {
   readonly registrations: readonly PublicOAuthRegistration[]
@@ -23,7 +26,39 @@ export interface PortalSession {
   readonly epoch: number
   readonly pending: boolean
   readonly loggingOut?: boolean
-  readonly error?: 'LOGIN_FAILED' | 'CALLBACK_FAILED' | 'LOGOUT_FAILED'
+  readonly error?: 'LOGIN_FAILED' | 'CALLBACK_FAILED' | 'LOGOUT_FAILED' | 'SESSION_REJECTED' | 'LOGIN_LOOP_DETECTED'
+  readonly errorCode?: string
+}
+
+function guardKey(registration: PublicOAuthRegistration): string {
+  return `${AUTO_LOGIN_GUARD_PREFIX}${registration.issuer}|${registration.clientId}`
+}
+
+function readAutoLoginAttempt(storage: Storage | undefined, registration: PublicOAuthRegistration): number | undefined {
+  try {
+    const raw = storage?.getItem(guardKey(registration))
+    if (!raw) return undefined
+    const ts = Number(raw)
+    return Number.isFinite(ts) ? ts : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function writeAutoLoginAttempt(storage: Storage | undefined, registration: PublicOAuthRegistration, timestamp: number): void {
+  try { storage?.setItem(guardKey(registration), String(timestamp)) } catch { /* ignore storage restrictions */ }
+}
+
+function clearAutoLoginAttempt(storage: Storage | undefined, registration: PublicOAuthRegistration | undefined): void {
+  if (!registration) return
+  try { storage?.removeItem(guardKey(registration)) } catch { /* ignore storage restrictions */ }
+}
+
+function readErrorStatusAndCode(error: unknown): { status?: number; code?: string } {
+  if (!error || typeof error !== 'object') return {}
+  const status = 'status' in error && typeof error.status === 'number' ? error.status : undefined
+  const code = 'code' in error && typeof error.code === 'string' && error.code ? error.code : undefined
+  return { status, code }
 }
 
 function loadConfig(text: string | undefined, origin: string, basePath: string): PortalAuthConfig | undefined {
@@ -54,18 +89,28 @@ export function createPortalAuth(configText: string | undefined, origin: string,
   let selected = registrations.find(r => r.id === config?.activeResource)
   let generation = 0
   let reauthenticate = false
+  let lastCallbackAt = 0
+  const now = options.now ?? (() => Date.now())
+  const guardStorage = options.storage ?? (typeof window !== 'undefined' ? window.sessionStorage : undefined)
   let snapshot: PortalSession = { tenants, tenantId: selected?.tenantId, epoch: 0, pending: false }
   const subscribers = new Set<() => void>()
   let completion: { url: string; result: Promise<string> } | undefined
-  const publish = (pending: boolean, error?: PortalSession['error']) => {
+  const publish = (pending: boolean, error?: PortalSession['error'], errorCode?: string) => {
     const identity = selected ? client?.identity(selected.id) : undefined
     const sessionKey = identity ? `${identity.issuer}|${identity.subject}|${identity.tenantId}` : undefined
     const epoch = sessionKey === snapshot.sessionKey ? snapshot.epoch : snapshot.epoch + 1
-    snapshot = { identity, sessionKey, tenants, tenantId: selected?.tenantId, epoch, pending, loggingOut, error }
+    snapshot = { identity, sessionKey, tenants, tenantId: selected?.tenantId, epoch, pending, loggingOut, error, errorCode }
     subscribers.forEach(listener => listener())
   }
   for (const registration of registrations) {
-    client?.authority(registration.id).context.subscribe(() => publish(snapshot.pending, snapshot.error))
+    client?.authority(registration.id).context.subscribe(() => {
+      const nextIdentity = selected ? client?.identity(selected.id) : undefined
+      if (!nextIdentity && !loggingOut && !snapshot.error && lastCallbackAt > 0 && now() - lastCallbackAt <= POST_CALLBACK_GRACE_MS) {
+        publish(false, 'SESSION_REJECTED')
+        return
+      }
+      publish(snapshot.pending, snapshot.error, snapshot.errorCode)
+    })
   }
 
   const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
@@ -83,6 +128,32 @@ export function createPortalAuth(configText: string | undefined, origin: string,
   return {
     subscribe: (listener: () => void) => { subscribers.add(listener); return () => { subscribers.delete(listener) } },
     getSnapshot: (): PortalSession => snapshot,
+    autoLogin: async (returnTo: string, tenantId = selected?.tenantId) => {
+      if (snapshot.pending) return
+      const registration = registrations.find(r => r.tenantId === tenantId)
+      if (!client || !registration) {
+        publish(false, 'LOGIN_FAILED')
+        return
+      }
+      const currentNow = now()
+      const previousAttempt = readAutoLoginAttempt(guardStorage, registration)
+      if (previousAttempt !== undefined && currentNow - previousAttempt < AUTO_LOGIN_WINDOW_MS) {
+        publish(false, 'LOGIN_LOOP_DETECTED')
+        return
+      }
+      writeAutoLoginAttempt(guardStorage, registration, currentNow)
+      const safeReturnTo = sanitizeReturnTo(returnTo)
+      const attempt = ++generation
+      completion = undefined
+      selected = registration
+      try {
+        client.selectResource(registration.id)
+        publish(true)
+        await client.login(safeReturnTo, {reauthenticate})
+      } catch {
+        if (attempt === generation) publish(false, 'LOGIN_FAILED')
+      }
+    },
     login: async (returnTo: string, tenantId = selected?.tenantId) => {
       if (snapshot.pending) return
       const registration = registrations.find(r => r.tenantId === tenantId)
@@ -90,6 +161,8 @@ export function createPortalAuth(configText: string | undefined, origin: string,
         publish(false, 'LOGIN_FAILED')
         return
       }
+      clearAutoLoginAttempt(guardStorage, registration)
+      lastCallbackAt = 0
       const safeReturnTo = sanitizeReturnTo(returnTo)
       const attempt = ++generation
       completion = undefined
@@ -112,6 +185,7 @@ export function createPortalAuth(configText: string | undefined, origin: string,
           if (attempt !== generation) throw new DOMException('Superseded authorization', 'AbortError')
           selected = registrations.find(r => r.tenantId === identity.tenantId && r.issuer === identity.issuer && r.clientId === identity.clientId)
           if (!selected) throw new Error('PORTAL_OAUTH_IDENTITY_INVALID')
+          lastCallbackAt = now()
           client.enableSilentRenewal(selected.id)
           publish(false)
           return returnTo
@@ -127,7 +201,17 @@ export function createPortalAuth(configText: string | undefined, origin: string,
     },
     loadApplications: async (signal?: AbortSignal): Promise<PortalApplications> => {
       if (!client || !selected || !snapshot.identity) throw new Error('PORTAL_AUTHORIZATION_REQUIRED')
-      return client.bootstrap<PortalApplications>('/api/v1/portal/applications', selected.id, signal)
+      try {
+        const result = await client.bootstrap<PortalApplications>('/api/v1/portal/applications', selected.id, signal)
+        clearAutoLoginAttempt(guardStorage, selected)
+        return result
+      } catch (error) {
+        const { status, code } = readErrorStatusAndCode(error)
+        if (status === 401) {
+          publish(false, 'SESSION_REJECTED', code)
+        }
+        throw error
+      }
     },
     loadProfile: (signal?: AbortSignal) => request<PortalProfile>('/api/v1/portal/profile', { signal }),
     updateProfile: (profile: UpdatePortalProfile) => request<PortalProfile>('/api/v1/portal/profile', {
@@ -150,6 +234,8 @@ export function createPortalAuth(configText: string | undefined, origin: string,
       if (loggingOut) return
       ++generation
       reauthenticate = true
+      lastCallbackAt = 0
+      clearAutoLoginAttempt(guardStorage, selected)
       completion = undefined
       loggingOut = true
       publish(true)

@@ -98,12 +98,18 @@ const RequirePortalSession = ({children}: PropsWithChildren) => {
   useEffect(() => {
     if (session.identity || session.pending || session.error || attempted.current) return
     attempted.current = true
-    void portalAuth.login(returnTo)
+    void (typeof portalAuth.autoLogin === 'function' ? portalAuth.autoLogin(returnTo) : portalAuth.login(returnTo))
   }, [session.identity, session.pending, session.error, returnTo])
   if (session.identity && !session.pending) return children
   if (session.loggingOut) return <Result status="info" title="正在安全退出" />
+  const errorSubtitle = session.error === 'SESSION_REJECTED'
+    ? `后端拒绝了当前登录凭证${session.errorCode ? `（${session.errorCode}）` : ''}，已停止自动跳转以避免死循环。`
+    : session.error === 'LOGIN_LOOP_DETECTED'
+      ? '检测到短时间内重复登录重定向，已停止自动跳转。请检查租户鉴权配置或手动重试。'
+      : undefined
   return <Result status={session.error ? 'error' : 'info'}
     title={session.error ? '无法完成登录' : '正在前往统一身份登录'}
+    subTitle={errorSubtitle}
     extra={session.error && <Button type="primary" onClick={() => void portalAuth.login(returnTo)}>重新登录</Button>} />
 }
 
