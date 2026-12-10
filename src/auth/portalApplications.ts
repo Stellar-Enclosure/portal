@@ -1,4 +1,4 @@
-import {createContext, createElement, type PropsWithChildren, useContext, useEffect, useReducer, useRef} from 'react'
+import {createContext, createElement, type PropsWithChildren, useContext, useEffect, useRef} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {isPlatformKey, type PlatformKey} from '../manifest/types'
 import {portalAuth, usePortalSession} from './portalAuth'
@@ -41,7 +41,6 @@ function usePortalApplicationsQuery() {
     }})
   }, [queryClient, session.epoch, session.pending, session.sessionKey])
 
-  const [now, refreshClock] = useReducer(() => Date.now(), undefined, () => Date.now())
   const query = useQuery({
     queryKey: ['portal-applications', session.sessionKey, session.epoch],
     enabled: Boolean(identity && !session.pending),
@@ -50,33 +49,46 @@ function usePortalApplicationsQuery() {
       const keys = applicationKeys(result, identity!.tenantId, identity!.subject)
       return {keys, expiresAt: Date.parse(result.expiresAt)}
     },
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     refetchOnMount: false,
     retry: false,
   })
   const expiresAt = query.data?.expiresAt
+  const refetchRef = useRef(query.refetch)
+  refetchRef.current = query.refetch
+  const fetchingRef = useRef(query.isFetching)
+  fetchingRef.current = query.isFetching
   useEffect(() => {
     if (session.pending || expiresAt === undefined) return
-    // Expire the grant locally even if the browser delayed a hidden tab's timer.
-    const timer = window.setTimeout(refreshClock, Math.max(0, expiresAt - Date.now()))
-    const resume = () => { if (document.visibilityState === 'visible') refreshClock() }
+    const triggerSilentRefresh = () => {
+      if (!fetchingRef.current) {
+        void refetchRef.current({cancelRefetch: false})
+      }
+    }
+    const leadMs = 15_000
+    const delay = Math.max(1_000, expiresAt - Date.now() - leadMs)
+    const timer = window.setTimeout(triggerSilentRefresh, delay)
+    const resume = () => {
+      if (document.visibilityState === 'visible' && Date.now() >= expiresAt - leadMs) {
+        triggerSilentRefresh()
+      }
+    }
     document.addEventListener('visibilitychange', resume)
     return () => {
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', resume)
     }
   }, [expiresAt, session.pending])
-  const expired = expiresAt !== undefined && expiresAt <= now
   return {
-    data: expired || query.isError ? undefined : query.data?.keys,
-    expiredKeys: expired && !query.isError ? query.data?.keys : undefined,
+    data: query.isError ? undefined : query.data?.keys,
+    expiredKeys: undefined as readonly PlatformKey[] | undefined,
     isError: query.isError,
-    isExpired: expired,
+    isExpired: false,
     isFetching: query.isFetching,
     isPending: query.isPending,
-    isSuccess: query.isSuccess && !expired,
+    isSuccess: query.isSuccess,
     refetch: () => query.refetch({cancelRefetch: false}),
   }
 }

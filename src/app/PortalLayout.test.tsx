@@ -142,29 +142,29 @@ describe('Portal shell', () => {
     expect(screen.queryByRole('menuitem', {name:/天机/})).not.toBeInTheDocument()
   })
 
-  it('checks expiry locally without refreshing on a timer or when the browser tab resumes', async () => {
+  it('silently refreshes application permissions when the tab resumes near expiry without hiding the menu', async () => {
     vi.useFakeTimers({toFake: ['Date', 'setInterval', 'clearInterval']})
     const now = Date.now()
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
     mock.read.mockReturnValue(signed)
-    mock.portalAuth.loadApplications.mockResolvedValueOnce({tenantId: '101', subject: 'person', expiresAt: new Date(now + 30_000).toISOString(),
-      applications: [{applicationCode: 'tianshu'}]})
+    mock.portalAuth.loadApplications
+      .mockResolvedValueOnce({tenantId: '101', subject: 'person', expiresAt: new Date(now + 30_000).toISOString(),
+        applications: [{applicationCode: 'tianshu'}]})
+      .mockResolvedValueOnce({tenantId: '101', subject: 'person', expiresAt: new Date(now + 300_000).toISOString(),
+        applications: [{applicationCode: 'tianshu'}]})
     renderPortal(true)
     fireEvent.click(screen.getByRole('button', {name: '应用目录'}))
     expect(await screen.findByRole('menuitem', {name: /天枢/})).toBeVisible()
-    await act(async () => { await vi.advanceTimersByTimeAsync(16_000) })
-    fireEvent(document, new Event('visibilitychange'))
-    expect(screen.getByRole('menuitem', {name: /天枢/})).toBeVisible()
     expect(mock.portalAuth.loadApplications).toHaveBeenCalledOnce()
 
-    vi.setSystemTime(now + 30_001)
+    vi.setSystemTime(now + 20_000)
     fireEvent(document, new Event('visibilitychange'))
-    expect(screen.queryByRole('menuitem', {name: /天枢/})).not.toBeInTheDocument()
-    expect(screen.getAllByRole('button', {name: '刷新应用权限'})[0]).toBeVisible()
-    expect(mock.portalAuth.loadApplications).toHaveBeenCalledOnce()
+    await waitFor(() => expect(mock.portalAuth.loadApplications).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('menuitem', {name: /天枢/})).toBeVisible()
+    expect(screen.queryByRole('button', {name: '刷新应用权限'})).not.toBeInTheDocument()
   })
 
-  it('keeps the existing child hidden until its expired Portal grant is refreshed', async () => {
+  it('keeps the existing child visible during silent refresh and unmounts only if access is revoked', async () => {
     vi.useFakeTimers({toFake: ['Date']})
     const now = Date.now()
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
@@ -173,33 +173,26 @@ describe('Portal shell', () => {
     const directory = {tenantId: '101', subject: 'person', applications: [{applicationCode: 'tianquan-shoubing'}]}
     let finishRefresh!: (value: typeof directory & {expiresAt: string}) => void
     const refresh = new Promise<typeof directory & {expiresAt: string}>(resolve => { finishRefresh = resolve })
-    mock.portalAuth.loadApplications.mockResolvedValueOnce({...directory, expiresAt: new Date(now + 5_000).toISOString()})
-      .mockReturnValue(refresh)
+    mock.portalAuth.loadApplications.mockResolvedValueOnce({...directory, expiresAt: new Date(now + 30_000).toISOString()})
+      .mockReturnValueOnce(refresh)
+      .mockResolvedValue({...directory, applications: [], expiresAt: new Date(now + 120_000).toISOString()})
     renderPortal(true, '/xingyuan/tianquan-shoubing/overview')
     const host = await screen.findByTestId('wujie-host-tianquan-shoubing')
     expect(host).toBeVisible()
 
-    vi.setSystemTime(now + 10_000)
+    vi.setSystemTime(now + 20_000)
     fireEvent(document, new Event('visibilitychange'))
-    expect(host).toBeInTheDocument()
-    expect(host).not.toBeVisible()
-    expect(mock.portalAuth.loadApplications).toHaveBeenCalledOnce()
-    fireEvent.click(screen.getByRole('button', {name: '刷新应用权限'}))
     await waitFor(() => expect(mock.portalAuth.loadApplications).toHaveBeenCalledTimes(2))
+    expect(host).toBeVisible()
 
     await act(async () => finishRefresh({...directory, expiresAt: new Date(now + 60_000).toISOString()}))
-    await waitFor(() => expect(host).toBeVisible())
     expect(screen.getByTestId('wujie-host-tianquan-shoubing')).toBe(host)
-    expect(mock.portalAuth.loadApplications).toHaveBeenCalledTimes(2)
+    expect(host).toBeVisible()
 
-    mock.portalAuth.loadApplications.mockResolvedValue({...directory, applications: [], expiresAt: new Date(now + 120_000).toISOString()})
-    vi.setSystemTime(now + 60_001)
+    vi.setSystemTime(now + 50_000)
     fireEvent(document, new Event('visibilitychange'))
-    expect(host).toBeInTheDocument()
-    expect(mock.portalAuth.loadApplications).toHaveBeenCalledTimes(2)
-    fireEvent.click(screen.getByRole('button', {name: '刷新应用权限'}))
+    await waitFor(() => expect(mock.portalAuth.loadApplications).toHaveBeenCalledTimes(3))
     await waitFor(() => expect(host).not.toBeInTheDocument())
-    expect(mock.portalAuth.loadApplications).toHaveBeenCalledTimes(3)
   })
 
   it('keeps parameterized child routes out of the APP menu while resolving object tabs', async () => {
