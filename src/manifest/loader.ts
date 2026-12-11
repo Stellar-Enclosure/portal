@@ -208,7 +208,29 @@ export const loadManifest = async (
   const runtimeManifest = window.__STELLAR_CONFIG__?.portalManifest
   if (runtimeManifest !== undefined) {
     signal.throwIfAborted()
-    const parsed = readManifest(runtimeManifest, platformKey)
+    let source: unknown = runtimeManifest
+    if (typeof runtimeManifest === 'object' && runtimeManifest !== null && !Array.isArray(runtimeManifest)
+      && (platformKey === 'yaoguang' || platformKey === 'tianji')
+      && !(platformKey in (runtimeManifest as Record<string, unknown>))) {
+      const origin = typeof window !== 'undefined' && window.location?.origin?.startsWith('http') ? window.location.origin : ''
+      if (origin) {
+        source = {
+          ...(runtimeManifest as Record<string, unknown>),
+          [platformKey]: {
+            key: platformKey,
+            displayName: platformKey,
+            version: '0.0.1',
+            contractVersion: 'workbench-1',
+            compatibleHostRange: '>=0.0.1 <0.1.0',
+            requiredCapabilities: [],
+            resource: `${origin}/${platformKey}/api`,
+            url: `${origin}/${platformKey}/`,
+            standaloneUrl: `${origin}/${platformKey}/`,
+          },
+        }
+      }
+    }
+    const parsed = readManifest(source, platformKey)
     if (!satisfiesRange(hostVersion, parsed.compatibleHostRange)) {
       throw new ManifestLoadError('MANIFEST_VERSION_UNSUPPORTED', 'Platform is not compatible with this Portal')
     }
