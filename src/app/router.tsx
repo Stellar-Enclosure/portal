@@ -1,9 +1,10 @@
-import { Button, Card, Result, Space, Typography } from 'antd'
+import { Button, Card, Result, Space, Spin, Typography } from 'antd'
 import { useEffect, useRef, useState, type PropsWithChildren } from 'react'
-import { Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { isPublicOAuthSilentFrame, relayPublicOAuthPopupCode } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import {PortalApplicationsBoundary, usePortalApplications} from '../auth/portalApplications'
 import { PORTAL_CALLBACK_ROUTE, portalAuth, usePortalSession } from '../auth/portalAuth'
+import { PortalLoginPage } from '../auth/PortalLoginPage'
 import { standaloneEntry } from '../manifest/loader'
 import { isPlatformKey, type PlatformKey } from '../manifest/types'
 import { AgentPage } from '../pages/AgentPage'
@@ -92,25 +93,24 @@ const ChildOAuthPopupCallbackPage = () => {
 
 const RequirePortalSession = ({children}: PropsWithChildren) => {
   const session = usePortalSession()
-  const location = useLocation()
-  const attempted = useRef(false)
-  const returnTo = location.pathname
-  useEffect(() => {
-    if (session.identity || session.pending || session.error || attempted.current) return
-    attempted.current = true
-    void (typeof portalAuth.autoLogin === 'function' ? portalAuth.autoLogin(returnTo) : portalAuth.login(returnTo))
-  }, [session.identity, session.pending, session.error, returnTo])
   if (session.identity && !session.pending) return children
-  if (session.loggingOut) return <Result status="info" title="正在安全退出" />
-  const errorSubtitle = session.error === 'SESSION_REJECTED'
-    ? `后端拒绝了当前登录凭证${session.errorCode ? `（${session.errorCode}）` : ''}，已停止自动跳转以避免死循环。`
-    : session.error === 'LOGIN_LOOP_DETECTED'
-      ? '检测到短时间内重复登录重定向，已停止自动跳转。请检查租户鉴权配置或手动重试。'
-      : undefined
-  return <Result status={session.error ? 'error' : 'info'}
-    title={session.error ? '无法完成登录' : '正在前往统一身份登录'}
-    subTitle={errorSubtitle}
-    extra={session.error && <Button type="primary" onClick={() => void portalAuth.login(returnTo)}>重新登录</Button>} />
+  if (session.loggingOut) {
+    return (
+      <div className="portal-center-loading">
+        <Spin size="large" />
+        <Typography.Text type="secondary">正在安全退出当前端会话…</Typography.Text>
+      </div>
+    )
+  }
+  if (session.pending) {
+    return (
+      <div className="portal-center-loading">
+        <Spin size="large" />
+        <Typography.Text type="secondary">正在校验天权统一身份会话…</Typography.Text>
+      </div>
+    )
+  }
+  return <PortalLoginPage />
 }
 
 const AppWorkbenchOverview = ({ platformKey }: { readonly platformKey: PlatformKey }) => {
@@ -187,7 +187,7 @@ const WorkbenchStageRouter = () => {
           <PortalProfilePage />
         </div>
       )}
-      {resolved.kind === 'app-workbench' && applications.data?.includes(resolved.platformKey) && !applications.isError && workbench.catalogs[resolved.platformKey]?.status === 'ready' && <AppWorkbenchOverview platformKey={resolved.platformKey} />}
+      {resolved.kind === 'app-workbench' && resolved.platformKey !== 'tianquan' && applications.data?.includes(resolved.platformKey) && !applications.isError && workbench.catalogs[resolved.platformKey]?.status === 'ready' && <AppWorkbenchOverview platformKey={resolved.platformKey} />}
       {resolved.kind === 'not-found' && (
         <Result status="404" title="页面不存在" subTitle="请从左侧平台菜单进入页面。" />
       )}
@@ -212,7 +212,7 @@ const WorkbenchStageRouter = () => {
         const isCurrentWorkbench = resolved.kind === 'app-workbench' && resolved.platformKey === appKey
         const isAgentYaoguang = isAgentView && appKey === 'yaoguang'
         const isWorkbenchPendingAuth = isCurrentWorkbench && workbench.catalogs[appKey]?.status !== 'ready'
-        const isVisible = authorized && (isCurrentAppPage || isAgentYaoguang || isWorkbenchPendingAuth)
+        const isVisible = authorized && (isCurrentAppPage || isAgentYaoguang || isWorkbenchPendingAuth || (isCurrentWorkbench && appKey === 'tianquan'))
         const activeTabForApp =
           workbench.state.tabs.find((tab) => tab.appId === appKey && tab.tabKey === workbench.state.activeTabKey) ??
           workbench.state.tabs.find((tab) => tab.appId === appKey && !tab.isWorkbench)

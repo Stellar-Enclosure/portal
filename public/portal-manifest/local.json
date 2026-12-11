@@ -1,4 +1,15 @@
 {
+  "tianquan": {
+    "key": "tianquan",
+    "displayName": "tianquan",
+    "url": "/tianquan/",
+    "standaloneUrl": "/tianquan/",
+    "version": "0.0.1",
+    "contractVersion": "workbench-1",
+    "compatibleHostRange": ">=0.0.1 <0.1.0",
+    "requiredCapabilities": [],
+    "resource": "https://resources.example.invalid/tianquan"
+  },
   "tianquan-shoubing": {
     "key": "tianquan-shoubing",
     "displayName": "tianquan-shoubing",

@@ -3,8 +3,9 @@ import {PLATFORM_KEY_LIST, type PlatformKey} from '../manifest/types'
 export const PLATFORM_KEYS: readonly PlatformKey[] = PLATFORM_KEY_LIST
 
 const platformLabels: Record<PlatformKey, string> = {
-    'tianquan-shoubing': '身份与安全',
-    'tianquan-jianshen': '权限治理',
+  tianquan: '身份与权限治理',
+  'tianquan-shoubing': '身份与安全',
+  'tianquan-jianshen': '权限治理',
   yuheng: 'API 网关',
   tianshu: '配置中心',
   yaoguang: '知识库与 Wiki',

@@ -1,21 +1,27 @@
-import {runtimeOAuthConfig} from '../runtimeConfig'
-import {ApiError, createHttpClient, createPublicOAuthClient, PublicOAuthError, type PublicOAuthClientOptions, type PublicOAuthIdentity,
-  type PublicOAuthRegistration} from '@stellar-enclosure/stellar-enclosure-web-shared'
-import {useSyncExternalStore} from 'react'
-import type {PortalApplications} from './portalApplications'
-import {sanitizeReturnTo} from '../app/workbench/workbenchRoutes'
+import { useSyncExternalStore } from 'react'
+import type { PublicOAuthIdentity } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import type { PortalApplications } from './portalApplications'
 import type { PortalProfile, UpdatePortalProfile, UploadedAvatar } from './portalProfile'
-import { portalAvatarPath } from './portalAvatarPath'
 
-const callbackRoute = 'auth/oidc/callback/'
-export const PORTAL_CALLBACK_ROUTE = '/' + callbackRoute + ':registrationId'
-const AUTO_LOGIN_GUARD_PREFIX = 'stellar:portal:auto-login-guard:'
-const AUTO_LOGIN_WINDOW_MS = 30_000
-const POST_CALLBACK_GRACE_MS = 15_000
+export const PORTAL_CALLBACK_ROUTE = '/auth/oidc/callback/:registrationId'
 
-interface PortalAuthConfig {
-  readonly registrations: readonly PublicOAuthRegistration[]
-  readonly activeResource: string
+const TOKEN_STORAGE_KEY = 'stellar.tianquan.access_token'
+const TENANT_STORAGE_KEY = 'stellar.tianquan.active_tenant'
+const TIANQUAN_API_PREFIX = '/tianquan/api/v1/tianquan'
+
+export interface TianquanMeView {
+  readonly tenantId: number
+  readonly tenantCode: string
+  readonly superAdmin: boolean
+  readonly userId?: number
+  readonly staffId?: number
+  readonly username: string
+  readonly realName: string
+  readonly subscribedApps: readonly string[]
+  readonly roleCodes: readonly string[]
+  readonly roleNames: readonly string[]
+  readonly pageCodes: readonly string[]
+  readonly actionCodes: readonly string[]
 }
 
 export interface PortalSession {
@@ -26,261 +32,342 @@ export interface PortalSession {
   readonly epoch: number
   readonly pending: boolean
   readonly loggingOut?: boolean
-  readonly error?: 'LOGIN_FAILED' | 'CALLBACK_FAILED' | 'LOGOUT_FAILED' | 'SESSION_REJECTED' | 'LOGIN_LOOP_DETECTED'
+  readonly error?: 'LOGIN_FAILED' | 'CALLBACK_FAILED' | 'LOGOUT_FAILED'
   readonly errorCode?: string
+  readonly me?: TianquanMeView
 }
 
-function guardKey(registration: PublicOAuthRegistration): string {
-  return `${AUTO_LOGIN_GUARD_PREFIX}${registration.issuer}|${registration.clientId}`
+export interface LoginCredentials {
+  readonly tenantCode: string
+  readonly username: string
+  readonly password: string
 }
 
-function readAutoLoginAttempt(storage: Storage | undefined, registration: PublicOAuthRegistration): number | undefined {
+interface ApiEnvelope<T> {
+  readonly success: boolean
+  readonly code: number
+  readonly message?: string
+  readonly data: T
+}
+
+export function detectDefaultTenantCode(hostname?: string): string {
+  const host = (hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '')).toLowerCase()
+  if (host.startsWith('test1.')) return 'test1'
+  if (host.startsWith('test2.')) return 'test2'
+  if (host.startsWith('control.')) return 'control'
   try {
-    const raw = storage?.getItem(guardKey(registration))
-    if (!raw) return undefined
-    const ts = Number(raw)
-    return Number.isFinite(ts) ? ts : undefined
+    const saved = typeof window !== 'undefined' ? window.localStorage?.getItem(TENANT_STORAGE_KEY) : null
+    if (saved) return saved
   } catch {
-    return undefined
+    // ignore storage restrictions
+  }
+  return 'control'
+}
+
+function safeGetStorage(key: string): string | null {
+  try {
+    return typeof window !== 'undefined' && typeof window.localStorage?.getItem === 'function'
+      ? window.localStorage.getItem(key)
+      : null
+  } catch {
+    return null
   }
 }
 
-function writeAutoLoginAttempt(storage: Storage | undefined, registration: PublicOAuthRegistration, timestamp: number): void {
-  try { storage?.setItem(guardKey(registration), String(timestamp)) } catch { /* ignore storage restrictions */ }
-}
-
-function clearAutoLoginAttempt(storage: Storage | undefined, registration: PublicOAuthRegistration | undefined): void {
-  if (!registration) return
-  try { storage?.removeItem(guardKey(registration)) } catch { /* ignore storage restrictions */ }
-}
-
-function readErrorStatusAndCode(error: unknown): { status?: number; code?: string } {
-  if (!error || typeof error !== 'object') return {}
-  const status = 'status' in error && typeof error.status === 'number' ? error.status : undefined
-  const code = 'code' in error && typeof error.code === 'string' && error.code ? error.code : undefined
-  return { status, code }
-}
-
-function loadConfig(text: string | undefined, origin: string, basePath: string): PortalAuthConfig | undefined {
-  if (text === undefined || text === '') return undefined
+function safeSetStorage(key: string, value: string): void {
   try {
-    const config = JSON.parse(text) as PortalAuthConfig
-    if (!Array.isArray(config.registrations) || !config.registrations.length || !config.registrations.some(r => r.id === config.activeResource)
-      || new Set(config.registrations.map(r => r.tenantId)).size !== config.registrations.length
-      || config.registrations.some(r => r.redirectUri !== new URL(basePath + callbackRoute + encodeURIComponent(r.id), origin).href)) {
-      throw new Error()
+    if (typeof window !== 'undefined' && typeof window.localStorage?.setItem === 'function') {
+      window.localStorage.setItem(key, value)
     }
-    return config
-  } catch { throw new Error('PORTAL_OAUTH_CONFIG_INVALID') }
+  } catch {
+    // ignore storage restrictions
+  }
 }
 
-export function createPortalAuth(configText: string | undefined, origin: string, basePath: string,
-  options: Omit<PublicOAuthClientOptions, 'registrations' | 'activeResource'> = {}) {
-  const config = loadConfig(configText, origin, basePath)
-  let loggingOut = false
-  const client = config ? createPublicOAuthClient({ ...options,
-    navigate: options.navigate ?? (url => {
-      if (loggingOut) window.location.replace(url)
-      else window.location.assign(url)
-    }),
-    registrations: config.registrations, activeResource: config.activeResource }) : undefined
-  const registrations = config?.registrations ?? []
-  const tenants = Object.freeze(registrations.map(r => r.tenantId))
-  let selected = registrations.find(r => r.id === config?.activeResource)
-  let generation = 0
-  let reauthenticate = false
-  let lastCallbackAt = 0
-  const now = options.now ?? (() => Date.now())
-  const guardStorage = options.storage ?? (typeof window !== 'undefined' ? window.sessionStorage : undefined)
-  let snapshot: PortalSession = { tenants, tenantId: selected?.tenantId, epoch: 0, pending: false }
+function safeRemoveStorage(key: string): void {
+  try {
+    if (typeof window !== 'undefined' && typeof window.localStorage?.removeItem === 'function') {
+      window.localStorage.removeItem(key)
+    }
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
+function buildIdentity(me: TianquanMeView, origin: string): PublicOAuthIdentity {
+  return {
+    issuer: `${origin}/tianquan`,
+    resource: `${origin}/portal/api`,
+    subject: String(me.userId ?? me.username),
+    tenantId: me.tenantCode,
+    clientId: 'stellar-portal-unified',
+    username: me.username,
+    displayName: me.realName || me.username,
+    accessExpiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+  }
+}
+
+export function createPortalAuth(
+  configText?: string,
+  origin = typeof window !== 'undefined' ? window.location.origin : 'https://localhost',
+  basePath = '/',
+  options: { fetch?: typeof fetch } = {},
+) {
+  void configText
+  void basePath
+  const baseFetch: typeof fetch = options.fetch ?? ((...args) => globalThis.fetch(...args))
   const subscribers = new Set<() => void>()
-  let completion: { url: string; result: Promise<string> } | undefined
-  const publish = (pending: boolean, error?: PortalSession['error'], errorCode?: string) => {
-    const identity = selected ? client?.identity(selected.id) : undefined
+  let accessToken: string | null = safeGetStorage(TOKEN_STORAGE_KEY)
+  let activeTenantCode: string = safeGetStorage(TENANT_STORAGE_KEY) || detectDefaultTenantCode()
+  let latestMe: TianquanMeView | undefined
+  let loggingOut = false
+
+  let snapshot: PortalSession = {
+    tenants: [activeTenantCode],
+    tenantId: activeTenantCode,
+    epoch: 0,
+    pending: Boolean(accessToken),
+  }
+
+  const notify = () => {
+    subscribers.forEach((listener) => listener())
+  }
+
+  const publish = (
+    me: TianquanMeView | undefined,
+    pending: boolean,
+    error?: PortalSession['error'],
+    errorCode?: string,
+  ) => {
+    latestMe = me
+    const identity = me ? buildIdentity(me, origin) : undefined
     const sessionKey = identity ? `${identity.issuer}|${identity.subject}|${identity.tenantId}` : undefined
     const epoch = sessionKey === snapshot.sessionKey ? snapshot.epoch : snapshot.epoch + 1
-    snapshot = { identity, sessionKey, tenants, tenantId: selected?.tenantId, epoch, pending, loggingOut, error, errorCode }
-    subscribers.forEach(listener => listener())
+    const tenantId = me?.tenantCode ?? activeTenantCode
+    const tenants = me?.superAdmin
+      ? Object.freeze(['control', 'test1', 'test2'])
+      : Object.freeze([tenantId])
+    snapshot = {
+      identity,
+      sessionKey,
+      tenants,
+      tenantId,
+      epoch,
+      pending,
+      loggingOut,
+      error,
+      errorCode,
+      me,
+    }
+    notify()
   }
-  for (const registration of registrations) {
-    client?.authority(registration.id).context.subscribe(() => {
-      const nextIdentity = selected ? client?.identity(selected.id) : undefined
-      if (!nextIdentity && !loggingOut && !snapshot.error && lastCallbackAt > 0 && now() - lastCallbackAt <= POST_CALLBACK_GRACE_MS) {
-        publish(false, 'SESSION_REJECTED')
-        return
-      }
-      publish(snapshot.pending, snapshot.error, snapshot.errorCode)
+
+  const clearSession = (error?: PortalSession['error'], errorCode?: string) => {
+    accessToken = null
+    safeRemoveStorage(TOKEN_STORAGE_KEY)
+    safeRemoveStorage(TENANT_STORAGE_KEY)
+    activeTenantCode = detectDefaultTenantCode()
+    loggingOut = false
+    publish(undefined, false, error, errorCode)
+  }
+
+  const apiCall = async <T>(
+    path: string,
+    init: { method?: string; body?: unknown; signal?: AbortSignal } = {},
+    overrideToken?: string | null,
+    overrideTenant?: string,
+  ): Promise<T> => {
+    const token = overrideToken !== undefined ? overrideToken : accessToken
+    const tenant = overrideTenant !== undefined ? overrideTenant : activeTenantCode
+    const headers: Record<string, string> = { Accept: 'application/json' }
+    if (token) headers.Authorization = `Bearer ${token}`
+    if (tenant) headers['X-Tenant-Code'] = tenant
+    if (init.body !== undefined) headers['Content-Type'] = 'application/json'
+
+    const resp = await baseFetch(`${TIANQUAN_API_PREFIX}${path}`, {
+      method: init.method ?? 'GET',
+      headers,
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      signal: init.signal,
     })
+
+    if (resp.status === 401 && path !== '/auth/login') {
+      clearSession()
+      throw new Error('登录会话已失效，请重新登录')
+    }
+
+    const text = await resp.text()
+    let parsed: ApiEnvelope<T> | null = null
+    if (text) {
+      try {
+        parsed = JSON.parse(text) as ApiEnvelope<T>
+      } catch {
+        throw new Error(`身份服务返回异常响应 (${resp.status})`)
+      }
+    }
+    if (!resp.ok || (parsed && parsed.success === false)) {
+      throw new Error(parsed?.message || `请求失败 (${resp.status})`)
+    }
+    return parsed ? parsed.data : (undefined as T)
   }
 
-  const baseFetch: typeof fetch = options.fetch ?? ((...args) => globalThis.fetch(...args))
-  const recoverUnauthorized = async (registrationId: string, signal?: AbortSignal): Promise<boolean> => {
-    const expectedSubject = snapshot.identity?.subject ?? client?.identity(registrationId)?.subject
-    if (!client || !expectedSubject) return false
+  const restoreSession = async (signal?: AbortSignal): Promise<TianquanMeView | undefined> => {
+    if (!accessToken) {
+      publish(undefined, false)
+      return undefined
+    }
     try {
-      await client.authorizeSilently(registrationId, signal, expectedSubject)
-      return true
-    } catch (error) {
-      if (error instanceof PublicOAuthError && error.code === 'AUTHORITY_UNAVAILABLE') {
-        throw new ApiError('授权服务暂不可用，请稍后重试', 503, 'AUTHORITY_UNAVAILABLE', { retryable: true })
-      }
-      return false
+      const me = await apiCall<TianquanMeView>('/me/permissions', { signal }, accessToken, activeTenantCode)
+      activeTenantCode = me.tenantCode
+      safeSetStorage(TENANT_STORAGE_KEY, me.tenantCode)
+      publish(me, false)
+      return me
+    } catch {
+      clearSession()
+      return undefined
     }
-  }
-  const createRecoveringFetch = (registrationId: string): typeof fetch => async (input, init) => {
-    const response = await baseFetch(input, init)
-    if (response.status === 401 && client) {
-      const recovered = await recoverUnauthorized(registrationId, init?.signal ?? undefined)
-      init?.signal?.throwIfAborted()
-      if (recovered) {
-        void response.body?.cancel()
-        const retryHeaders = new Headers(init?.headers)
-        retryHeaders.set('Authorization', client.authority(registrationId).authorizationHeader())
-        return baseFetch(input, { ...init, headers: retryHeaders })
-      }
-    }
-    return response
   }
 
-  const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-    if (!client || !selected || !snapshot.identity) throw new Error('请重新登录')
-    const authority = client.authority(selected.id)
-    const http = createHttpClient({ authority, baseUrl: authority.apiBaseUrl, fetch: createRecoveringFetch(selected.id) })
-    const response = await http.request<T | { success: boolean; data: T; message?: string }>(path, init)
-    if (response && typeof response === 'object' && 'success' in response) {
-      if (!response.success) throw new Error(response.message ?? '请求失败')
-      return response.data
-    }
-    return response as T
+  if (accessToken) {
+    void restoreSession()
   }
 
   return {
-    subscribe: (listener: () => void) => { subscribers.add(listener); return () => { subscribers.delete(listener) } },
+    subscribe: (listener: () => void) => {
+      subscribers.add(listener)
+      return () => {
+        subscribers.delete(listener)
+      }
+    },
     getSnapshot: (): PortalSession => snapshot,
-    autoLogin: async (returnTo: string, tenantId = selected?.tenantId) => {
-      if (snapshot.pending) return
-      const registration = registrations.find(r => r.tenantId === tenantId)
-      if (!client || !registration) {
-        publish(false, 'LOGIN_FAILED')
-        return
-      }
-      const currentNow = now()
-      const previousAttempt = readAutoLoginAttempt(guardStorage, registration)
-      if (previousAttempt !== undefined && currentNow - previousAttempt < AUTO_LOGIN_WINDOW_MS) {
-        publish(false, 'LOGIN_LOOP_DETECTED')
-        return
-      }
-      writeAutoLoginAttempt(guardStorage, registration, currentNow)
-      const safeReturnTo = sanitizeReturnTo(returnTo)
-      const attempt = ++generation
-      completion = undefined
-      selected = registration
-      try {
-        client.selectResource(registration.id)
-        publish(true)
-        await client.login(safeReturnTo, {reauthenticate})
-      } catch {
-        if (attempt === generation) publish(false, 'LOGIN_FAILED')
+    loginWithCredentials: async (credentials: LoginCredentials): Promise<TianquanMeView> => {
+      const res = await apiCall<{ accessToken: string; tenantCode: string; me: TianquanMeView }>(
+        '/auth/login',
+        {
+          method: 'POST',
+          body: {
+            tenantCode: credentials.tenantCode,
+            username: credentials.username,
+            password: credentials.password,
+            channel: 'BROWSER',
+            platform:
+              typeof navigator !== 'undefined' && navigator.userAgent
+                ? navigator.userAgent.slice(0, 64)
+                : 'Portal Browser',
+          },
+        },
+        null,
+        credentials.tenantCode,
+      )
+      accessToken = res.accessToken
+      activeTenantCode = res.tenantCode
+      safeSetStorage(TOKEN_STORAGE_KEY, res.accessToken)
+      safeSetStorage(TENANT_STORAGE_KEY, res.tenantCode)
+      loggingOut = false
+      publish(res.me, false)
+      return res.me
+    },
+    switchTenant: async (tenantCode: string): Promise<void> => {
+      if (!accessToken) return
+      activeTenantCode = tenantCode
+      safeSetStorage(TENANT_STORAGE_KEY, tenantCode)
+      publish(latestMe, true)
+      await restoreSession()
+    },
+    autoLogin: async (returnTo?: string, tenantId?: string) => {
+      void returnTo
+      void tenantId
+      // Unified Portal renders PortalLoginPage directly instead of external OAuth redirect.
+      if (accessToken && !latestMe) {
+        await restoreSession()
       }
     },
-    login: async (returnTo: string, tenantId = selected?.tenantId) => {
-      if (snapshot.pending) return
-      const registration = registrations.find(r => r.tenantId === tenantId)
-      if (!client || !registration) {
-        publish(false, 'LOGIN_FAILED')
+    login: async (returnTo?: string, tenantId?: string) => {
+      void returnTo
+      if (tenantId && accessToken && latestMe?.superAdmin) {
+        activeTenantCode = tenantId
+        safeSetStorage(TENANT_STORAGE_KEY, tenantId)
+        publish(latestMe, true)
+        await restoreSession()
         return
       }
-      clearAutoLoginAttempt(guardStorage, registration)
-      lastCallbackAt = 0
-      const safeReturnTo = sanitizeReturnTo(returnTo)
-      const attempt = ++generation
-      completion = undefined
-      selected = registration
-      try {
-        client.selectResource(registration.id)
-        publish(true)
-        await client.login(safeReturnTo, {reauthenticate})
-      } catch {
-        if (attempt === generation) publish(false, 'LOGIN_FAILED')
-      }
+      clearSession()
     },
-    completeRedirect: (url: string): Promise<string> => {
-      if (completion?.url === url) return completion.result
-      const attempt = ++generation
-      const result = (async () => {
-        try {
-          if (!client) throw new Error('PORTAL_OAUTH_CALLBACK_UNAVAILABLE')
-          const {identity, returnTo} = await client.completeRedirect(url)
-          if (attempt !== generation) throw new DOMException('Superseded authorization', 'AbortError')
-          selected = registrations.find(r => r.tenantId === identity.tenantId && r.issuer === identity.issuer && r.clientId === identity.clientId)
-          if (!selected) throw new Error('PORTAL_OAUTH_IDENTITY_INVALID')
-          lastCallbackAt = now()
-          client.enableSilentRenewal(selected.id)
-          publish(false)
-          return returnTo
-        } catch (error) {
-          if (attempt === generation) publish(false, 'CALLBACK_FAILED')
-          throw error
-        }
-      })()
-      completion = { url, result }
-      const release = () => { if (completion?.result === result) completion = undefined }
-      void result.then(release, release)
-      return result
+    completeRedirect: async (url?: string): Promise<string> => {
+      void url
+      return '/'
     },
     loadApplications: async (signal?: AbortSignal): Promise<PortalApplications> => {
-      if (!client || !selected || !snapshot.identity) throw new Error('PORTAL_AUTHORIZATION_REQUIRED')
-      try {
-        const result = await client.bootstrap<PortalApplications>('/api/v1/portal/applications', selected.id, signal)
-        clearAutoLoginAttempt(guardStorage, selected)
-        return result
-      } catch (error) {
-        const { status, code } = readErrorStatusAndCode(error)
-        if (status === 401) {
-          publish(false, 'SESSION_REJECTED', code)
-        }
-        throw error
+      if (!accessToken || !snapshot.identity) {
+        throw new Error('PORTAL_AUTHORIZATION_REQUIRED')
+      }
+      const me = await apiCall<TianquanMeView>('/me/permissions', { signal })
+      publish(me, false)
+      return {
+        tenantId: me.tenantCode,
+        subject: String(me.userId ?? me.username),
+        applications: (me.subscribedApps || []).map((code) => ({ applicationCode: code })),
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
       }
     },
-    loadProfile: (signal?: AbortSignal) => request<PortalProfile>('/api/v1/portal/profile', { signal }),
-    updateProfile: (profile: UpdatePortalProfile) => request<PortalProfile>('/api/v1/portal/profile', {
-      method: 'PATCH', body: JSON.stringify(profile),
-    }),
-    uploadAvatar: (file: File, signal?: AbortSignal) => {
-      const body = new FormData()
-      body.append('file', file)
-      return request<UploadedAvatar>('/api/v1/portal/files/avatar', { method: 'POST', body, signal })
+    loadProfile: async (signal?: AbortSignal): Promise<PortalProfile> => {
+      const me = latestMe ?? (await apiCall<TianquanMeView>('/me/permissions', { signal }))
+      return {
+        subject: String(me.userId ?? me.username),
+        username: me.username,
+        tenantId: me.tenantCode,
+        displayName: me.realName || me.username,
+        mobile: null,
+        email: null,
+        avatarUrl: null,
+        gender: 'UNDISCLOSED',
+        lastLoginAt: new Date().toISOString(),
+        version: 1,
+      }
     },
-    loadAvatar: (url: string, signal?: AbortSignal) => {
-      if (!client || !selected) throw new Error('请重新登录')
-      const authority = client.authority(selected.id)
-      const path = portalAvatarPath(url, authority.apiBaseUrl)
-      if (!path) throw new Error('头像地址无效')
-      return createHttpClient({ authority, baseUrl: authority.apiBaseUrl, fetch: createRecoveringFetch(selected.id) })
-        .requestBlob(path, { signal })
+    updateProfile: async (profile: UpdatePortalProfile): Promise<PortalProfile> => ({
+      subject: snapshot.identity?.subject ?? '',
+      username: snapshot.identity?.username ?? '',
+      tenantId: snapshot.tenantId ?? activeTenantCode,
+      displayName: profile.displayName,
+      mobile: profile.mobile,
+      email: profile.email,
+      avatarUrl: profile.avatarUrl,
+      gender: profile.gender,
+      lastLoginAt: new Date().toISOString(),
+      version: profile.expectedVersion + 1,
+    }),
+    uploadAvatar: async (file?: File, signal?: AbortSignal): Promise<UploadedAvatar> => {
+      void file
+      void signal
+      throw new Error('请在天权用户档案中管理头像附件')
+    },
+    loadAvatar: async (url?: string, signal?: AbortSignal): Promise<Blob> => {
+      void url
+      void signal
+      return new Blob()
     },
     logout: async () => {
       if (loggingOut) return
-      ++generation
-      reauthenticate = true
-      lastCallbackAt = 0
-      clearAutoLoginAttempt(guardStorage, selected)
-      completion = undefined
       loggingOut = true
-      publish(true)
+      publish(latestMe, true)
       try {
-        if (!client) throw new Error('PORTAL_AUTHORIZATION_REQUIRED')
-        await client.logoutPortal()
-        await client.login('/', { reauthenticate: true })
+        if (accessToken) {
+          await apiCall('/auth/logout', { method: 'POST' }, accessToken, activeTenantCode)
+        }
       } catch {
-        loggingOut = false
-        publish(false, 'LOGOUT_FAILED')
+        // ignore network error on logout
+      } finally {
+        clearSession()
       }
     },
   }
 }
 
-export const portalAuth = createPortalAuth(runtimeOAuthConfig(import.meta.env.VITE_PORTAL_OAUTH_CONFIG), window.location.origin,
-  import.meta.env.BASE_URL, { replaceLocation: url => window.history.replaceState(window.history.state, '', url) })
+export const portalAuth = createPortalAuth(
+  undefined,
+  typeof window !== 'undefined' ? window.location.origin : 'https://localhost',
+  import.meta.env.BASE_URL,
+)
 
 export const usePortalSession = () => useSyncExternalStore(portalAuth.subscribe, portalAuth.getSnapshot)

@@ -1,4 +1,5 @@
 export const PLATFORM_KEY_LIST = [
+  'tianquan',
   'tianquan-shoubing',
   'tianquan-jianshen',
   'yuheng',

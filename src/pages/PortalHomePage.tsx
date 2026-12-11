@@ -30,22 +30,13 @@ export interface PortalPlatformItem {
 
 export const PORTAL_PLATFORM_ITEMS: readonly PortalPlatformItem[] = [
   {
-    resourceKey: 'portal.menu.tianquan-shoubing',
-    key: 'tianquan-shoubing',
-    appName: '守柄',
+    resourceKey: 'portal.menu.tianquan',
+    key: 'tianquan',
+    appName: '天权',
     domain: '身份与权限',
-    label: '身份与安全',
-    path: '/xingyuan/tianquan-shoubing/overview',
-    workbenchPath: '/xingyuan/tianquan-shoubing/workbench',
-  },
-  {
-    resourceKey: 'portal.menu.tianquan-jianshen',
-    key: 'tianquan-jianshen',
-    appName: '剑身',
-    domain: '身份与权限',
-    label: '权限治理',
-    path: '/xingyuan/tianquan-jianshen/iam/roles',
-    workbenchPath: '/xingyuan/tianquan-jianshen/workbench',
+    label: '身份与权限治理',
+    path: '/xingyuan/tianquan/workbench',
+    workbenchPath: '/xingyuan/tianquan/workbench',
   },
   {
     resourceKey: 'portal.menu.yuheng',

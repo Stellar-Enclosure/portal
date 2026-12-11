@@ -1,57 +1,75 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createPortalAuth } from './portalAuth'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPortalAuth, detectDefaultTenantCode } from './portalAuth'
 
-const origin = 'https://test1.stellar.k8s.internal.egon.top'
-const basePath = '/portal/'
-const configText = JSON.stringify({
-  activeResource: 'portal-path-v1',
-  registrations: [{
-    id: 'portal-path-v1',
-    tenantId: '122689339205623808',
-    issuer: 'https://auth-test1.stellar.k8s.internal.egon.top',
-    authorizationEndpoint: 'https://auth-test1.stellar.k8s.internal.egon.top/oauth2/authorize',
-    tokenEndpoint: 'https://auth-test1.stellar.k8s.internal.egon.top/oauth2/token',
-    jwksUri: 'https://auth-test1.stellar.k8s.internal.egon.top/.well-known/jwks.json',
-    clientId: 'stellar-test-test1-portal',
-    redirectUri: `${origin}${basePath}auth/oidc/callback/portal-path-v1`,
-    resource: `${origin}/portal/api`,
-    apiBaseUrl: `${origin}/portal`,
-    scopes: ['openid', 'profile', 'portal:entry'],
-    browserBound: false,
-  }],
-})
-
-describe('createPortalAuth auto-login circuit breaker', () => {
-  afterEach(() => {
-    window.sessionStorage.clear()
-    vi.restoreAllMocks()
+describe('portalAuth unified Tianquan integration', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
   })
 
-  it('blocks repeated automatic login redirects within the 30s window across page reloads', async () => {
-    let clock = 1_700_000_000_000
-    const navigate = vi.fn()
-    const first = createPortalAuth(configText, origin, basePath, {
-      navigate,
-      now: () => clock,
-      storage: window.sessionStorage,
+  it('detects tenant code from hostname', () => {
+    expect(detectDefaultTenantCode('control.stellar.k8s.internal.egon.top')).toBe('control')
+    expect(detectDefaultTenantCode('test1.stellar.k8s.internal.egon.top')).toBe('test1')
+    expect(detectDefaultTenantCode('test2.stellar.k8s.internal.egon.top')).toBe('test2')
+  })
+
+  it('authenticates via /tianquan/api/v1/tianquan/auth/login and loads subscribed apps', async () => {
+    const mePayload = {
+      tenantId: 1,
+      tenantCode: 'control',
+      superAdmin: true,
+      userId: 1001,
+      staffId: 2001,
+      username: 'stellar-tester',
+      realName: '星垣超管',
+      subscribedApps: ['tianquan', 'tianshu', 'yuheng', 'tianxuan'],
+      roleCodes: ['SYSTEM_SUPER_ADMIN'],
+      roleNames: ['系统超级管理员'],
+      pageCodes: [],
+      actionCodes: [],
+    }
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/login')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            code: 200,
+            data: { accessToken: 'tq_test_token', tenantCode: 'control', me: mePayload },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.endsWith('/me/permissions')) {
+        return new Response(JSON.stringify({ success: true, code: 200, data: mePayload }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.endsWith('/auth/logout')) {
+        return new Response(JSON.stringify({ success: true, code: 200, data: null }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response('not found', { status: 404 })
+    }) as unknown as typeof fetch
+
+    const auth = createPortalAuth(undefined, 'https://control.stellar.k8s.internal.egon.top', '/portal/', {
+      fetch: fetchMock,
     })
 
-    await first.autoLogin('/')
-    expect(navigate).toHaveBeenCalledTimes(1)
+    await auth.loginWithCredentials({ tenantCode: 'control', username: 'stellar-tester', password: 'secret' })
+    const snap = auth.getSnapshot()
+    expect(snap.identity?.username).toBe('stellar-tester')
+    expect(snap.tenantId).toBe('control')
+    expect(snap.tenants).toEqual(['control', 'test1', 'test2'])
+    expect(window.localStorage.getItem('stellar.tianquan.access_token')).toBe('tq_test_token')
 
-    // Simulate a full-page reload returning without a valid session 5 seconds later
-    clock += 5_000
-    const reloaded = createPortalAuth(configText, origin, basePath, {
-      navigate,
-      now: () => clock,
-      storage: window.sessionStorage,
-    })
-    await reloaded.autoLogin('/')
-    expect(navigate).toHaveBeenCalledTimes(1)
-    expect(reloaded.getSnapshot().error).toBe('LOGIN_LOOP_DETECTED')
+    const apps = await auth.loadApplications()
+    expect(apps.applications.map((a) => a.applicationCode)).toEqual(['tianquan', 'tianshu', 'yuheng', 'tianxuan'])
 
-    // Explicit manual login clears the breaker and redirects
-    await reloaded.login('/')
-    expect(navigate).toHaveBeenCalledTimes(2)
+    await auth.logout()
+    expect(auth.getSnapshot().identity).toBeUndefined()
+    expect(window.localStorage.getItem('stellar.tianquan.access_token')).toBeNull()
   })
 })

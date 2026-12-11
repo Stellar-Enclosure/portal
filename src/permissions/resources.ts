@@ -90,6 +90,18 @@ export const resources = defineResources([
     }
   },
   {
+    "key": "portal.menu.tianquan",
+    "type": "MENU",
+    "target": {
+      "route": "/xingyuan/tianquan/workbench"
+    },
+    "access": "PUBLIC",
+    "i18n": {
+      "pageCode": "portal.web.permissions",
+      "labelKey": "portal.menu.tianquan"
+    }
+  },
+  {
     "key": "portal.menu.tianquan-shoubing",
     "type": "MENU",
     "target": {
@@ -234,6 +246,14 @@ export const messages = defineMessages([
     "defaultLocale": "en-US",
     "defaults": {
       "en-US": "retryChild"
+    }
+  },
+  {
+    "pageCode": "portal.web.permissions",
+    "key": "portal.menu.tianquan",
+    "defaultLocale": "en-US",
+    "defaults": {
+      "en-US": "tianquan"
     }
   },
   {

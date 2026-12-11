@@ -48,6 +48,7 @@ const FORBIDDEN_BUSINESS_QUERY_KEYS = new Set([
 ])
 
 const APP_DEFAULT_TITLES: Record<PlatformKey, string> = {
+  tianquan: '身份与权限治理',
   'tianquan-shoubing': '身份与安全',
   'tianquan-jianshen': '权限治理',
   yuheng: 'API 网关',

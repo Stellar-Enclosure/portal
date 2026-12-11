@@ -210,7 +210,7 @@ export const loadManifest = async (
     signal.throwIfAborted()
     let source: unknown = runtimeManifest
     if (typeof runtimeManifest === 'object' && runtimeManifest !== null && !Array.isArray(runtimeManifest)
-      && (platformKey === 'yaoguang' || platformKey === 'tianji' || platformKey === 'tianxuan')
+      && (platformKey === 'tianquan' || platformKey === 'yaoguang' || platformKey === 'tianji' || platformKey === 'tianxuan')
       && !(platformKey in (runtimeManifest as Record<string, unknown>))) {
       const origin = typeof window !== 'undefined' && window.location?.origin?.startsWith('http') ? window.location.origin : ''
       if (origin) {

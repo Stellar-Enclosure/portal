@@ -32,11 +32,11 @@ export const AGENT_DEEP_LINKS: readonly AgentDeepLinkSpec[] = [
   },
   {
     id: 'agent.task.roles',
-    platformKey: 'tianquan-jianshen',
+    platformKey: 'tianquan',
     title: '角色权限',
-    description: '管理角色图谱、授权约束与权限清单',
-    canonicalUrl: '/xingyuan/tianquan-jianshen/iam/roles',
-    expectedPattern: '/iam/roles',
+    description: '管理角色继承、数据权限与资源目录',
+    canonicalUrl: '/xingyuan/tianquan/workbench',
+    expectedPattern: '/workbench',
   },
 ] as const
 

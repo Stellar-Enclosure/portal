@@ -3,6 +3,20 @@ import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 import localManifest from '../../public/portal-manifest/local.json'
 
+const memoryStore = new Map<string, string>()
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  writable: true,
+  value: {
+    get length() { return memoryStore.size },
+    clear() { memoryStore.clear() },
+    getItem(k: string) { return memoryStore.has(k) ? memoryStore.get(k)! : null },
+    key(i: number) { return Array.from(memoryStore.keys())[i] ?? null },
+    removeItem(k: string) { memoryStore.delete(k) },
+    setItem(k: string, v: string) { memoryStore.set(k, String(v)) },
+  },
+})
+
 beforeEach(() => {
   const bindings = Object.fromEntries(Object.entries(localManifest).map(([key, {resource, url, standaloneUrl}]) =>
     [key, {resource, url, standaloneUrl}]))

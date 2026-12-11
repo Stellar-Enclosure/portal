@@ -135,7 +135,13 @@ function PortalShellInner({ children }: PropsWithChildren) {
       key: `tenant-${id}`,
       label: `切换到租户 ${id}`,
       disabled: session.pending,
-      onClick: () => signIn(id),
+      onClick: () => {
+        workbench.requestTenantOrLogoutReset(() => {
+          void (typeof portalAuth.switchTenant === 'function'
+            ? portalAuth.switchTenant(id)
+            : portalAuth.login(returnTo, id))
+        })
+      },
     }))
 
   const userMenuItems: MenuProps['items'] = user
