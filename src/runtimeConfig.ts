@@ -9,7 +9,7 @@ declare global {
   }
 }
 
-const EXTRA_PATH_WORKBENCHES = ['yaoguang', 'tianji'] as const
+const EXTRA_PATH_WORKBENCHES = ['yaoguang', 'tianji', 'tianxuan'] as const
 
 export function runtimeChildBindings(fallback: string | undefined): string | undefined {
   const configured = window.__STELLAR_CONFIG__?.childBindings

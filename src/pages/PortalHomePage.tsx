@@ -83,6 +83,15 @@ export const PORTAL_PLATFORM_ITEMS: readonly PortalPlatformItem[] = [
     path: '/xingyuan/tianji/process-definitions',
     workbenchPath: '/xingyuan/tianji/workbench',
   },
+  {
+    resourceKey: 'portal.menu.tianxuan',
+    key: 'tianxuan',
+    appName: '天璇',
+    domain: '平台治理',
+    label: '运行治理',
+    path: '/xingyuan/tianxuan/workbench',
+    workbenchPath: '/xingyuan/tianxuan/workbench',
+  },
 ]
 
 export interface PortalHomePageProps {

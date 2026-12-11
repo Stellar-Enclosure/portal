@@ -5,6 +5,7 @@ export const PLATFORM_KEY_LIST = [
   'tianshu',
   'yaoguang',
   'tianji',
+  'tianxuan',
 ] as const
 
 export type PlatformKey = (typeof PLATFORM_KEY_LIST)[number]

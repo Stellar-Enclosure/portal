@@ -160,6 +160,18 @@ export const resources = defineResources([
       "pageCode": "portal.web.permissions",
       "labelKey": "portal.menu.tianji"
     }
+  },
+  {
+    "key": "portal.menu.tianxuan",
+    "type": "MENU",
+    "target": {
+      "route": "/xingyuan/tianxuan/workbench"
+    },
+    "access": "PUBLIC",
+    "i18n": {
+      "pageCode": "portal.web.permissions",
+      "labelKey": "portal.menu.tianxuan"
+    }
   }
 ] as const)
 
