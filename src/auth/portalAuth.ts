@@ -1,5 +1,5 @@
 import {runtimeOAuthConfig} from '../runtimeConfig'
-import {createHttpClient, createPublicOAuthClient, type PublicOAuthClientOptions, type PublicOAuthIdentity,
+import {ApiError, createHttpClient, createPublicOAuthClient, PublicOAuthError, type PublicOAuthClientOptions, type PublicOAuthIdentity,
   type PublicOAuthRegistration} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import {useSyncExternalStore} from 'react'
 import type {PortalApplications} from './portalApplications'
@@ -113,10 +113,39 @@ export function createPortalAuth(configText: string | undefined, origin: string,
     })
   }
 
+  const baseFetch: typeof fetch = options.fetch ?? ((...args) => globalThis.fetch(...args))
+  const recoverUnauthorized = async (registrationId: string, signal?: AbortSignal): Promise<boolean> => {
+    const expectedSubject = snapshot.identity?.subject ?? client?.identity(registrationId)?.subject
+    if (!client || !expectedSubject) return false
+    try {
+      await client.authorizeSilently(registrationId, signal, expectedSubject)
+      return true
+    } catch (error) {
+      if (error instanceof PublicOAuthError && error.code === 'AUTHORITY_UNAVAILABLE') {
+        throw new ApiError('授权服务暂不可用，请稍后重试', 503, 'AUTHORITY_UNAVAILABLE', { retryable: true })
+      }
+      return false
+    }
+  }
+  const createRecoveringFetch = (registrationId: string): typeof fetch => async (input, init) => {
+    const response = await baseFetch(input, init)
+    if (response.status === 401 && client) {
+      const recovered = await recoverUnauthorized(registrationId, init?.signal ?? undefined)
+      init?.signal?.throwIfAborted()
+      if (recovered) {
+        void response.body?.cancel()
+        const retryHeaders = new Headers(init?.headers)
+        retryHeaders.set('Authorization', client.authority(registrationId).authorizationHeader())
+        return baseFetch(input, { ...init, headers: retryHeaders })
+      }
+    }
+    return response
+  }
+
   const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     if (!client || !selected || !snapshot.identity) throw new Error('请重新登录')
     const authority = client.authority(selected.id)
-    const http = createHttpClient({ authority, baseUrl: authority.apiBaseUrl, fetch: options.fetch })
+    const http = createHttpClient({ authority, baseUrl: authority.apiBaseUrl, fetch: createRecoveringFetch(selected.id) })
     const response = await http.request<T | { success: boolean; data: T; message?: string }>(path, init)
     if (response && typeof response === 'object' && 'success' in response) {
       if (!response.success) throw new Error(response.message ?? '请求失败')
@@ -227,7 +256,7 @@ export function createPortalAuth(configText: string | undefined, origin: string,
       const authority = client.authority(selected.id)
       const path = portalAvatarPath(url, authority.apiBaseUrl)
       if (!path) throw new Error('头像地址无效')
-      return createHttpClient({ authority, baseUrl: authority.apiBaseUrl, fetch: options.fetch })
+      return createHttpClient({ authority, baseUrl: authority.apiBaseUrl, fetch: createRecoveringFetch(selected.id) })
         .requestBlob(path, { signal })
     },
     logout: async () => {
