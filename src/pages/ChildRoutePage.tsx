@@ -118,7 +118,6 @@ export const AuthorizedChild = ({
 
   const manifestQuery = useQuery({
     queryKey: ['portal-manifest', platformKey, environment, identity.tenantId, epoch],
-    enabled: platformKey !== 'tianquan',
     queryFn: ({ signal }) => loadManifest(platformKey, environment, signal),
   })
 
@@ -129,22 +128,6 @@ export const AuthorizedChild = ({
     setMountKey((current) => current + 1)
     setRemounting(false)
   }, [lifecycle.status, remounting])
-
-  if (platformKey === 'tianquan') {
-    const tianquanSrc = `${window.location.origin}/tianquan/`
-    return (
-      <div
-        className="portal-child-stage"
-        style={active ? { display: 'flex', flex: '1 1 0', minHeight: 0, width: '100%' } : { display: 'none' }}
-      >
-        <iframe
-          title="天权 · 身份与权限治理"
-          src={tianquanSrc}
-          style={{ border: 'none', width: '100%', height: '100%', minHeight: 'calc(100vh - 96px)' }}
-        />
-      </div>
-    )
-  }
 
   let content: React.ReactNode
   if (manifestQuery.isPending) {

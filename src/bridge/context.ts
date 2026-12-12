@@ -80,7 +80,7 @@ export const sanitizeChildContext = (source: Record<string, unknown>): ChildCont
 
   if (source.resourceContext && typeof source.resourceContext === 'object') {
     const {issuer, tenantId, resource, subject} = source.resourceContext as Record<string, unknown>
-    if (isCanonicalHttps(issuer) && isCanonicalHttps(resource) && typeof tenantId === 'string' && /^[1-9][0-9]{0,18}$/.test(tenantId)) {
+    if (isCanonicalHttps(issuer) && isCanonicalHttps(resource) && typeof tenantId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(tenantId)) {
       mutable.resourceContext = {issuer, tenantId, resource,
         ...(typeof subject === 'string' && subject ? {subject} : {})}
     }

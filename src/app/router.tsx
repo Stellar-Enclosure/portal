@@ -187,7 +187,7 @@ const WorkbenchStageRouter = () => {
           <PortalProfilePage />
         </div>
       )}
-      {resolved.kind === 'app-workbench' && resolved.platformKey !== 'tianquan' && applications.data?.includes(resolved.platformKey) && !applications.isError && workbench.catalogs[resolved.platformKey]?.status === 'ready' && <AppWorkbenchOverview platformKey={resolved.platformKey} />}
+      {resolved.kind === 'app-workbench' && applications.data?.includes(resolved.platformKey) && !applications.isError && workbench.catalogs[resolved.platformKey]?.status === 'ready' && <AppWorkbenchOverview platformKey={resolved.platformKey} />}
       {resolved.kind === 'not-found' && (
         <Result status="404" title="页面不存在" subTitle="请从左侧平台菜单进入页面。" />
       )}
@@ -212,7 +212,7 @@ const WorkbenchStageRouter = () => {
         const isCurrentWorkbench = resolved.kind === 'app-workbench' && resolved.platformKey === appKey
         const isAgentYaoguang = isAgentView && appKey === 'yaoguang'
         const isWorkbenchPendingAuth = isCurrentWorkbench && workbench.catalogs[appKey]?.status !== 'ready'
-        const isVisible = authorized && (isCurrentAppPage || isAgentYaoguang || isWorkbenchPendingAuth || (isCurrentWorkbench && appKey === 'tianquan'))
+        const isVisible = authorized && (isCurrentAppPage || isAgentYaoguang || isWorkbenchPendingAuth)
         const activeTabForApp =
           workbench.state.tabs.find((tab) => tab.appId === appKey && tab.tabKey === workbench.state.activeTabKey) ??
           workbench.state.tabs.find((tab) => tab.appId === appKey && !tab.isWorkbench)
