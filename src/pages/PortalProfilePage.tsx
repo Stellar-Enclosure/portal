@@ -6,6 +6,7 @@ import { ApiError } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { portalAuth, usePortalSession } from '../auth/portalAuth'
 import { profileQueryKey, usePortalProfile, type PortalProfile, type ProfileGender, type UpdatePortalProfile } from '../auth/portalProfile'
 import { isPortalAvatarAddress, portalAvatarPath } from '../auth/portalAvatarPath'
+import { formatLocalDateTime } from '../utils/dateTime'
 
 interface ProfileForm {
   displayName: string
@@ -142,7 +143,7 @@ export function PortalProfilePage() {
             { key: 'username', label: '登录账号', children: data.username },
             { key: 'subject', label: '主体标识', children: data.subject },
             { key: 'tenant', label: '当前租户', children: data.tenantId },
-            { key: 'login', label: '最近登录时间', children: data.lastLoginAt ? new Date(data.lastLoginAt).toLocaleString() : '—' },
+            { key: 'login', label: '最近登录时间', children: data.lastLoginAt ? formatLocalDateTime(data.lastLoginAt) : '—' },
           ]} />
         </Card>
       </div>

@@ -88,8 +88,16 @@ export function WorkbenchNavigationProvider({ children }: { readonly children: R
       portsRef.current = {}
       setCatalogs({})
       dispatch({ type: 'RESET_FOR_AUTH_CHANGE' })
+      if (session.sessionKey) {
+        const syncKey = `${location.key}:${currentUrl}`
+        lastLocationKeyRef.current = syncKey
+        const resolved = resolveWorkbenchUrl(currentUrl, {})
+        dispatch({ type: 'OPEN', location: resolved, mode: 'replace' })
+      } else {
+        lastLocationKeyRef.current = ''
+      }
     }
-  }, [session.sessionKey])
+  }, [session.sessionKey, location.key, currentUrl])
 
   useEffect(() => {
     const syncKey = `${location.key}:${currentUrl}`

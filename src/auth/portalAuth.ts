@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { PublicOAuthIdentity } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import type { PortalApplications } from './portalApplications'
 import type { PortalProfile, UpdatePortalProfile, UploadedAvatar } from './portalProfile'
+import { getBrowserTimeZone } from '../utils/dateTime'
 
 export const PORTAL_CALLBACK_ROUTE = '/auth/oidc/callback/:registrationId'
 
@@ -39,6 +40,7 @@ export interface TianquanMeView {
   readonly staffId?: number
   readonly username: string
   readonly realName: string
+  readonly lastLoginAt?: string | null
   readonly subscribedApps: readonly string[]
   readonly subscribedAppCatalog?: readonly SubscribedAppCatalogEntry[]
   readonly roleCodes: readonly string[]
@@ -310,7 +312,8 @@ export function createPortalAuth(
       return res.me
     },
     loadDashboardOverview: async (signal?: AbortSignal): Promise<DashboardOverview> => {
-      return apiCall<DashboardOverview>('/dashboard/overview', { signal })
+      const tz = getBrowserTimeZone()
+      return apiCall<DashboardOverview>(`/dashboard/overview?tz=${encodeURIComponent(tz)}`, { signal })
     },
     autoLogin: async (returnTo?: string, tenantId?: string) => {
       void returnTo
@@ -352,7 +355,7 @@ export function createPortalAuth(
         email: null,
         avatarUrl: null,
         gender: 'UNDISCLOSED',
-        lastLoginAt: new Date().toISOString(),
+        lastLoginAt: me.lastLoginAt ?? null,
         version: 1,
       }
     },
