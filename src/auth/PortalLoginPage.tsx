@@ -172,7 +172,7 @@ export function PortalLoginPage() {
         <div className="wordmark">
           <LoginIcon name="logo" className="mark" />
           <span className="zh-name" lang="zh-CN">星垣<span className="long-name">企业数字平台</span></span>
-          <span className="en-name" lang="en">Xingyuan<span className="long-name"> Enterprise Digital Platform</span></span>
+          <span className="en-name" lang="en">Stellar Enclosure</span>
         </div>
         <div className="head-actions">
           <label className="language subtle inline">
@@ -195,7 +195,7 @@ export function PortalLoginPage() {
 
       <main className="stage">
         <PortalLoginSky isEn={isEn} />
-        <section className="portal-login-card panel" aria-label={isEn ? 'Sign in to Xingyuan' : '星垣工作台登录'}>
+        <section className="portal-login-card panel" aria-label={isEn ? 'Sign in to Stellar Enclosure' : '星垣工作台登录'}>
           <h1>{isEn ? 'Welcome back' : '欢迎回来'}</h1>
           <p className="intro">{isEn ? 'Sign in with your organization account.' : '使用组织账号登录星垣工作台'}</p>
           <LoginForm

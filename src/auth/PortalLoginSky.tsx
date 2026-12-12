@@ -238,9 +238,9 @@ export const PortalLoginSky = memo(function PortalLoginSky({ isEn }: { isEn: boo
     Math.max(18, width * .057), Math.min(height * .225, width <= 440 ? 33 : 45))
 
   return (
-    <figure className="atlas" aria-label={isEn ? 'Xingyuan · Four domains' : '星垣企业数字平台 · 四域总览'}>
+    <figure className="atlas" aria-label={isEn ? 'Stellar Enclosure · Four domains' : '星垣企业数字平台 · 四域总览'}>
       <p className="motto"><span>{isEn ? 'One platform' : '群星有序'}</span><span>{isEn ? 'Four domains' : '四域协同'}</span></p>
-      <div className="domains" role="tablist" aria-label={isEn ? 'Xingyuan domains' : '星垣四域'}>
+      <div className="domains" role="tablist" aria-label={isEn ? 'Stellar Enclosure domains' : '星垣四域'}>
         {domains.map(({ id, name, title }, i) => (
           <button
             key={id} type="button" id={'login-' + id} role="tab" aria-controls="portal-login-map"
