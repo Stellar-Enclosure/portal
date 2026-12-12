@@ -30,7 +30,7 @@ const storedLocale = (): string | undefined => {
   } catch { return undefined }
 }
 
-const browserLocale = (): string => navigator.language.toLowerCase().startsWith('en') ? 'en-US' : 'zh-CN'
+const browserLocale = (): string => 'zh-CN'
 
 function createTianshuLocaleStore() {
   let preferred = storedLocale()

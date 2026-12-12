@@ -29,6 +29,10 @@ export function PortalLoginPage() {
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
+        if (currentHost === 'localhost' || currentHost === '127.0.0.1') {
+          setResolvedTenant({ id: 1, code: 'control', name: 'control', subdomain: 'control', domain: currentHost, status: 'ACTIVE' })
+          return
+        }
         setResolvedTenant(null)
         setTenantError(err instanceof Error ? err.message : 'Domain is not bound to an active tenant')
       })
@@ -94,13 +98,15 @@ export function PortalLoginPage() {
         }
       >
         <div className="portal-login-brand-center">
-          <img
-            src={`${import.meta.env.BASE_URL}favicon.png`}
-            alt="Stellar Enclosure"
-            width={44}
-            height={44}
-            className="portal-login-logo"
-          />
+          <div className="portal-login-logo-wrap">
+            <img
+              src={`${import.meta.env.BASE_URL}favicon.png`}
+              alt="Stellar Enclosure"
+              width={36}
+              height={36}
+              className="portal-login-logo"
+            />
+          </div>
           <h1 className="portal-login-card-title">
             {isEn ? 'Stellar Enclosure' : '星垣工作台'}
           </h1>
