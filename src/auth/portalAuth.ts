@@ -9,6 +9,28 @@ const TOKEN_STORAGE_KEY = 'stellar.tianquan.access_token'
 const TENANT_STORAGE_KEY = 'stellar.tianquan.active_tenant'
 const TIANQUAN_API_PREFIX = '/tianquan/api/v1/tianquan'
 
+export interface SubscribedAppCatalogEntry {
+  readonly appCode: string
+  readonly appName: string
+  readonly bizCode: string
+  readonly defaultPath: string
+}
+
+export interface DashboardOverview {
+  readonly orgCount: number
+  readonly deptCount: number
+  readonly positionCount: number
+  readonly staffCount: number
+  readonly userCount: number
+  readonly roleCount: number
+  readonly activeSessionCount: number
+  readonly subscribedAppCount: number
+  readonly todayOpLogCount: number
+  readonly opLogTrend: readonly { readonly date: string; readonly count: number }[]
+  readonly orgStaffStats: readonly { readonly name: string; readonly count: number }[]
+  readonly subscribedAppCatalog: readonly SubscribedAppCatalogEntry[]
+}
+
 export interface TianquanMeView {
   readonly tenantId: number
   readonly tenantCode: string
@@ -18,6 +40,7 @@ export interface TianquanMeView {
   readonly username: string
   readonly realName: string
   readonly subscribedApps: readonly string[]
+  readonly subscribedAppCatalog?: readonly SubscribedAppCatalogEntry[]
   readonly roleCodes: readonly string[]
   readonly roleNames: readonly string[]
   readonly pageCodes: readonly string[]
@@ -155,9 +178,7 @@ export function createPortalAuth(
     const sessionKey = identity ? `${identity.issuer}|${identity.subject}|${identity.tenantId}` : undefined
     const epoch = sessionKey === snapshot.sessionKey ? snapshot.epoch : snapshot.epoch + 1
     const tenantId = me?.tenantCode ?? activeTenantCode
-    const tenants = me?.superAdmin
-      ? Object.freeze(['control', 'test1', 'test2'])
-      : Object.freeze([tenantId])
+    const tenants = Object.freeze([tenantId])
     snapshot = {
       identity,
       sessionKey,
@@ -288,30 +309,19 @@ export function createPortalAuth(
       publish(res.me, false)
       return res.me
     },
-    switchTenant: async (tenantCode: string): Promise<void> => {
-      if (!accessToken) return
-      activeTenantCode = tenantCode
-      safeSetStorage(TENANT_STORAGE_KEY, tenantCode)
-      publish(latestMe, true)
-      await restoreSession()
+    loadDashboardOverview: async (signal?: AbortSignal): Promise<DashboardOverview> => {
+      return apiCall<DashboardOverview>('/dashboard/overview', { signal })
     },
     autoLogin: async (returnTo?: string, tenantId?: string) => {
       void returnTo
       void tenantId
-      // Unified Portal renders PortalLoginPage directly instead of external OAuth redirect.
       if (accessToken && !latestMe) {
         await restoreSession()
       }
     },
     login: async (returnTo?: string, tenantId?: string) => {
       void returnTo
-      if (tenantId && accessToken && latestMe?.superAdmin) {
-        activeTenantCode = tenantId
-        safeSetStorage(TENANT_STORAGE_KEY, tenantId)
-        publish(latestMe, true)
-        await restoreSession()
-        return
-      }
+      void tenantId
       clearSession()
     },
     completeRedirect: async (url?: string): Promise<string> => {

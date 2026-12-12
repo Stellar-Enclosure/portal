@@ -5,6 +5,7 @@ import { isPublicOAuthSilentFrame, relayPublicOAuthPopupCode } from '@stellar-en
 import {PortalApplicationsBoundary, usePortalApplications} from '../auth/portalApplications'
 import { PORTAL_CALLBACK_ROUTE, portalAuth, usePortalSession } from '../auth/portalAuth'
 import { PortalLoginPage } from '../auth/PortalLoginPage'
+import { usePortalLocale } from '../i18n/portalMessages'
 import { standaloneEntry } from '../manifest/loader'
 import { isPlatformKey, type PlatformKey } from '../manifest/types'
 import { AgentPage } from '../pages/AgentPage'
@@ -93,12 +94,13 @@ const ChildOAuthPopupCallbackPage = () => {
 
 const RequirePortalSession = ({children}: PropsWithChildren) => {
   const session = usePortalSession()
+  const { isEn } = usePortalLocale()
   if (session.identity && !session.pending) return children
   if (session.loggingOut) {
     return (
       <div className="portal-center-loading">
         <Spin size="large" />
-        <Typography.Text type="secondary">正在安全退出当前端会话…</Typography.Text>
+        <Typography.Text type="secondary">{isEn ? 'Signing out…' : '正在安全退出…'}</Typography.Text>
       </div>
     )
   }
@@ -106,7 +108,7 @@ const RequirePortalSession = ({children}: PropsWithChildren) => {
     return (
       <div className="portal-center-loading">
         <Spin size="large" />
-        <Typography.Text type="secondary">正在校验天权统一身份会话…</Typography.Text>
+        <Typography.Text type="secondary">{isEn ? 'Loading…' : '正在加载…'}</Typography.Text>
       </div>
     )
   }

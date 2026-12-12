@@ -93,7 +93,7 @@ describe('portalAuth unified Tianquan integration', () => {
     const snap = auth.getSnapshot()
     expect(snap.identity?.username).toBe('stellar-tester')
     expect(snap.tenantId).toBe('control')
-    expect(snap.tenants).toEqual(['control', 'test1', 'test2'])
+    expect(snap.tenants).toEqual(['control'])
     expect(window.localStorage.getItem('stellar.tianquan.access_token')).toBe('tq_test_token')
 
     const apps = await auth.loadApplications()

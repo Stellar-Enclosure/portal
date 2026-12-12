@@ -103,6 +103,10 @@ function createTianshuLocaleStore() {
     }
     preferred = locale
     try { window.localStorage.setItem(preferenceKey, locale) } catch { /* Keep the preference in memory. */ }
+    try {
+      document.documentElement.lang = locale
+      window.dispatchEvent(new CustomEvent('stellar:locale-change', { detail: locale }))
+    } catch { /* ignore non-DOM environments */ }
     publish()
     return 'applied'
   }

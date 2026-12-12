@@ -1,4 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ConfigProvider } from 'antd'
+import enUS from 'antd/locale/en_US'
+import zhCN from 'antd/locale/zh_CN'
 import { BrowserRouter } from 'react-router-dom'
 import type { ComponentType, PropsWithChildren } from 'react'
 import {
@@ -7,6 +10,7 @@ import {
   I18nProvider,
   injectTokens,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import { usePortalLocale } from '../i18n/portalMessages'
 import { PortalRouter } from './router'
 import { WorkbenchNavigationProvider } from './workbench/WorkbenchTabs'
 
@@ -20,9 +24,6 @@ if (!configuredBase.startsWith('/') || configuredBase.startsWith('//')
 }
 const basePath = configuredBase === '/' ? '/' : configuredBase.replace(/\/?$/, '/')
 
-// The linked shared package can resolve a second React type declaration tree during tsc;
-// the runtime component remains the shared error boundary, while this cast keeps the
-// Portal's public provider graph compatible with the current workspace package layout.
 const PortalErrorBoundary = AppErrorBoundary as unknown as ComponentType<PropsWithChildren>
 
 const queryClient = new QueryClient({
@@ -37,18 +38,29 @@ const queryClient = new QueryClient({
   },
 })
 
+function LocalizedProviders({ children }: PropsWithChildren) {
+  const { locale } = usePortalLocale()
+  return (
+    <ConfigProvider locale={locale === 'en-US' ? enUS : zhCN}>
+      {children}
+    </ConfigProvider>
+  )
+}
+
 export const App = () => (
   <QueryClientProvider client={queryClient}>
     <AdminThemeProvider>
-      <I18nProvider>
-        <BrowserRouter basename={basePath}>
-          <PortalErrorBoundary>
-            <WorkbenchNavigationProvider>
-              <PortalRouter />
-            </WorkbenchNavigationProvider>
-          </PortalErrorBoundary>
-        </BrowserRouter>
-      </I18nProvider>
+      <LocalizedProviders>
+        <I18nProvider>
+          <BrowserRouter basename={basePath}>
+            <PortalErrorBoundary>
+              <WorkbenchNavigationProvider>
+                <PortalRouter />
+              </WorkbenchNavigationProvider>
+            </PortalErrorBoundary>
+          </BrowserRouter>
+        </I18nProvider>
+      </LocalizedProviders>
     </AdminThemeProvider>
   </QueryClientProvider>
 )
