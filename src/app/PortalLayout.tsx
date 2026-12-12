@@ -262,30 +262,20 @@ function PortalShellInner({ children }: PropsWithChildren) {
             </Typography.Text>
           </div>
           <div className="portal-brandbar-right">
-            <Space size={4}>
-              <Button
-                type="text"
-                size="small"
-                icon={<GlobalOutlined />}
-                onClick={() => void changeLanguage(isEn ? 'zh-CN' : 'en-US')}
-              >
-                {isEn ? '中文' : 'EN'}
-              </Button>
-              {user ? (
-                <Dropdown menu={{ items: userMenuItems, triggerSubMenuAction: 'click' }} trigger={['click']}
-                  placement="bottomRight" autoFocus open={userMenuOpen} onOpenChange={setUserMenuOpen}>
-                  <Button ref={userMenuButtonRef} type="text" aria-label={isEn ? 'User menu' : '用户菜单'} aria-haspopup="menu"
-                    aria-expanded={userMenuOpen} icon={<ProfileAvatar url={profile.data?.avatarUrl} />}>
-                    {profile.data?.displayName ?? user.displayName ?? user.username ?? (isEn ? 'User' : '当前用户')}
-                  </Button>
-                </Dropdown>
-              ) : (
-                <Button type="text" loading={session.pending} disabled={!session.tenantId}
-                  icon={<LoginOutlined aria-hidden="true" />} onClick={() => signIn()}>
-                  {session.pending ? (isEn ? 'Signing in…' : '正在授权…') : (isEn ? 'Sign In' : '登录')}
+            {user ? (
+              <Dropdown menu={{ items: userMenuItems, triggerSubMenuAction: 'click' }} trigger={['click']}
+                placement="bottomRight" autoFocus open={userMenuOpen} onOpenChange={setUserMenuOpen}>
+                <Button ref={userMenuButtonRef} type="text" aria-label={isEn ? 'User menu' : '用户菜单'} aria-haspopup="menu"
+                  aria-expanded={userMenuOpen} icon={<ProfileAvatar url={profile.data?.avatarUrl} />}>
+                  {profile.data?.displayName ?? user.displayName ?? user.username ?? (isEn ? 'User' : '当前用户')}
                 </Button>
-              )}
-            </Space>
+              </Dropdown>
+            ) : (
+              <Button type="text" loading={session.pending} disabled={!session.tenantId}
+                icon={<LoginOutlined aria-hidden="true" />} onClick={() => signIn()}>
+                {session.pending ? (isEn ? 'Signing in…' : '正在授权…') : (isEn ? 'Sign In' : '登录')}
+              </Button>
+            )}
           </div>
         </header>
 
