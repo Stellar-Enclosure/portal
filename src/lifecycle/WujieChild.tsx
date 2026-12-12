@@ -359,7 +359,13 @@ export const WujieChild = ({
 
     const localeMount = manifest.key === 'tianshu' ? tianshuLocale.mount() : undefined
     const mount = document.createElement('div')
+    mount.style.display = 'flex'
+    mount.style.flexDirection = 'column'
+    mount.style.flex = '1 1 0'
+    mount.style.width = '100%'
     mount.style.height = '100%'
+    mount.style.minWidth = '0'
+    mount.style.minHeight = '0'
     host.append(mount)
     onStateRef.current({ type: 'LOAD' })
 
@@ -403,9 +409,18 @@ export const WujieChild = ({
       plugins: [{
         cssAfterLoaders: [{
           content: `
-            html, body, #root { height: 100%; min-width: 0; margin: 0; }
+            :root, html, body, #root {
+              display: block;
+              width: 100%;
+              height: 100%;
+              min-width: 0;
+              min-height: 0 !important;
+              margin: 0;
+            }
             #root > .ant-layout, #root > .ant-app, #root > .ant-app > .ant-layout {
-              height: 100%; min-height: 0 !important;
+              height: 100%;
+              max-height: 100%;
+              min-height: 0 !important;
             }
             .ant-layout-content { min-height: 0; }
           `,
