@@ -1,83 +1,127 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AdminThemeProvider,
   I18nProvider,
   initI18n,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
-import { PORTAL_PLATFORM_ITEMS, PortalHomePage } from './PortalHomePage'
-import type { PlatformKey } from '../manifest/types'
-import type { SummaryAdapters } from '../summary/platformSummaryFacade'
-import { resolveChildUrl } from '../lifecycle/WujieChild'
-import jianshenResources from '../test/fixtures/jianshen-resourceDefinitions.json'
-
-const renderHome = (
-  adapters: SummaryAdapters,
-  allowedPlatformKeys?: readonly PlatformKey[],
-) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <AdminThemeProvider>
-        <I18nProvider>
-          <MemoryRouter>
-            <PortalHomePage adapters={adapters} allowedPlatformKeys={allowedPlatformKeys} />
-          </MemoryRouter>
-        </I18nProvider>
-      </AdminThemeProvider>
-    </QueryClientProvider>,
-  )
-}
-
-beforeAll(async () => {
-  await initI18n({ lng: 'zh-CN', resources: { 'zh-CN': {} } })
-})
+import { portalAuth } from '../auth/portalAuth'
+import { PortalHomePage, navigationFor } from './PortalHomePage'
 
 describe('PortalHomePage', () => {
-  it('renders the static xingyuan menu and keeps partial summary cards visible', async () => {
-    renderHome({
-        'tianquan-shoubing': async () => ({status: 'READY', summary: '12 个身份'}),
-      yuheng: async () => ({ status: 'TIMEOUT' }),
-      tianshu: async () => ({ status: 'READY', summary: '8 个配置' }),
+  beforeAll(async () => {
+    await initI18n({ lng: 'zh-CN', resources: { 'zh-CN': {} } })
+  })
+
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    })
+  })
+
+  it('renders Quick Launch starred page tiles, tenant Enterprise Announcements feed, and KPI overview charts', async () => {
+    vi.spyOn(portalAuth, 'loadDashboardOverview').mockResolvedValue({
+      orgCount: 3,
+      deptCount: 8,
+      positionCount: 12,
+      staffCount: 46,
+      userCount: 50,
+      roleCount: 9,
+      activeSessionCount: 4,
+      subscribedAppCount: 6,
+      todayOpLogCount: 15,
+      opLogTrend: [
+        { date: '2026-12-10', count: 5 },
+        { date: '2026-12-11', count: 9 },
+        { date: '2026-12-12', count: 15 },
+      ],
+      orgStaffStats: [{ name: '星垣平台总部', count: 46 }],
+      subscribedAppCatalog: [],
     })
 
-    expect(await screen.findByRole('heading', { name: '平台工作台' })).toBeInTheDocument()
-    expect(await screen.findByText('身份与安全')).toBeInTheDocument()
-    expect(screen.getAllByText('权限治理').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('配置中心').length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/请求超时/).length).toBeGreaterThan(0)
-    expect(screen.getByRole('link', { name: /独立打开 API 网关/ })).toHaveAttribute('href', '/yuheng/dashboard')
+    vi.spyOn(portalAuth, 'loadWorkspace').mockResolvedValue({
+      apps: [],
+      favorites: [
+        {
+          appCode: 'tianquan',
+          appName: '天权 · 身份与权限治理',
+          pageCode: 'tianquan.page.staffs',
+          pageUrl: '/xingyuan/tianquan/iam/staffs',
+          pageTitle: '职员管理',
+          groupLabel: '组织与用户',
+        },
+        {
+          appCode: 'tianshu',
+          appName: '天枢 · 配置与注册中心',
+          pageCode: 'tianshu.page.configs',
+          pageUrl: '/xingyuan/tianshu/configs',
+          pageTitle: '配置项管理',
+          groupLabel: '配置管理',
+        },
+      ],
+      recents: [],
+    })
+
+    vi.spyOn(portalAuth, 'loadPortalAnnouncements').mockResolvedValue({
+      total: 1,
+      canManage: true,
+      items: [
+        {
+          id: 9001,
+          tenantId: 2,
+          title: '关于岁末系统权限核查的企业公告',
+          category: 'NOTICE',
+          priority: 'IMPORTANT',
+          pinned: true,
+          summary: '请各部门核对人员岗位授权。',
+          content: '请各部门负责人于本月底前完成本组织岗位授权复核。',
+          status: 'PUBLISHED',
+          publisherName: 'test1 管理员',
+          publishTime: '2026-12-12T06:00:00Z',
+          expireTime: null,
+        },
+      ],
+    })
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AdminThemeProvider>
+          <I18nProvider>
+            <MemoryRouter>
+              <PortalHomePage scope="session-test1" />
+            </MemoryRouter>
+          </I18nProvider>
+        </AdminThemeProvider>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('快捷入口')).toBeInTheDocument()
+    expect(await screen.findByText('职员管理')).toBeInTheDocument()
+    expect(screen.getByText('配置项管理')).toBeInTheDocument()
+    expect(await screen.findByText('关于岁末系统权限核查的企业公告')).toBeInTheDocument()
+    expect(screen.getByText('前往发布 >')).toBeInTheDocument()
+
+    // Click announcement row opens reader modal with full content
+    fireEvent.click(screen.getByText('关于岁末系统权限核查的企业公告'))
+    expect(await screen.findByText('请各部门负责人于本月底前完成本组织岗位授权复核。')).toBeInTheDocument()
   })
 
-  it('hides a xingyuan without the host-level capability', async () => {
-    renderHome({}, ['tianquan-shoubing'])
-
-    expect(await screen.findByText('身份与安全')).toBeInTheDocument()
-    expect(screen.queryByText('配置中心')).not.toBeInTheDocument()
-    expect(screen.queryByText('API 网关')).not.toBeInTheDocument()
-  })
-
-  it('renders overview without its own EnterpriseLayout chrome, shows NOT_CONFIGURED copy, and links to APP workbench', async () => {
-    renderHome({})
-    const roleRoute = jianshenResources.find((resource) => resource.code === 'iam.roles')?.path
-    expect(roleRoute).toBeDefined()
-    const entry = PORTAL_PLATFORM_ITEMS.find((item) => item.key === 'tianquan-jianshen')!
-
-    // PortalHomePage no longer renders an independent EnterpriseLayout banner/menu
-    expect(screen.queryByRole('navigation', { name: '主菜单' })).not.toBeInTheDocument()
-    expect((await screen.findAllByText('暂无已接入指标')).length).toBeGreaterThan(0)
-
-    const standalone = await screen.findByRole('link', { name: '独立打开 权限治理' })
-    const card = standalone.closest('.ant-card') as HTMLElement
-    expect(within(card).getByRole('link', { name: '进入工作台' }))
-      .toHaveAttribute('href', '/xingyuan/tianquan-jianshen/workbench')
-    expect(within(card).getByRole('link', { name: '进入平台' }))
-      .toHaveAttribute('href', `/xingyuan/tianquan-jianshen${roleRoute}`)
-    expect(standalone)
-      .toHaveAttribute('href', `/tianquan-jianshen${roleRoute}`)
-    expect(resolveChildUrl('/children/tianquan-jianshen/', entry.key, entry.path))
-      .toBe(new URL(`/children/tianquan-jianshen${roleRoute}`, window.location.href).toString())
+  it('filters navigationFor by allowedPlatformKeys', () => {
+    const items = navigationFor(['tianquan', 'tianshu'])
+    expect(items.map((x) => x.key)).toEqual(['tianquan', 'tianshu'])
   })
 })

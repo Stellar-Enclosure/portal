@@ -1,4 +1,4 @@
-import { CloseOutlined, HomeOutlined, RobotOutlined } from '@ant-design/icons'
+import { CloseOutlined, HomeOutlined, RobotOutlined, StarFilled, StarOutlined } from '@ant-design/icons'
 import { Button, Modal, Tooltip } from 'antd'
 import {
   createContext,
@@ -301,18 +301,22 @@ export interface WorkbenchTabsProps {
   readonly tabs: readonly WorkbenchTab[]
   readonly activeTabKey?: string
   readonly activeFixedEntry?: 'home' | 'agent'
+  readonly starredUrls?: ReadonlySet<string>
   readonly onSelectFixed: (entry: 'home' | 'agent') => void
   readonly onSelectTab: (tab: WorkbenchTab) => void
   readonly onCloseTab: (tabKey: string) => void
+  readonly onToggleStarTab?: (tab: WorkbenchTab) => void
 }
 
 export function WorkbenchTabs({
   tabs,
   activeTabKey,
   activeFixedEntry,
+  starredUrls,
   onSelectFixed,
   onSelectTab,
   onCloseTab,
+  onToggleStarTab,
 }: WorkbenchTabsProps) {
   const homeRef = useRef<HTMLButtonElement>(null)
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({})
@@ -366,6 +370,9 @@ export function WorkbenchTabs({
       <div className="workbench-tabbar-scroll" role="tablist" aria-label="已打开工作区页签">
         {tabs.map((tab) => {
           const isActive = tab.tabKey === activeTabKey
+          const plainUrl = tab.canonicalUrl.split('?')[0] ?? tab.canonicalUrl
+          const canStar = Boolean(onToggleStarTab && !tab.isWorkbench && plainUrl.startsWith('/xingyuan/'))
+          const isStarred = canStar && Boolean(starredUrls?.has(plainUrl))
           return (
             <div
               key={tab.tabKey}
@@ -384,6 +391,21 @@ export function WorkbenchTabs({
               >
                 {tab.title}
               </button>
+              {canStar && (
+                <Tooltip title={isStarred ? '取消星标收藏' : '星标收藏至首页快捷入口'}>
+                  <button
+                    type="button"
+                    aria-label={isStarred ? `取消收藏 ${tab.title}` : `收藏 ${tab.title}`}
+                    className={`workbench-tab-star${isStarred ? ' workbench-tab-star-active' : ''}`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onToggleStarTab?.(tab)
+                    }}
+                  >
+                    {isStarred ? <StarFilled /> : <StarOutlined />}
+                  </button>
+                </Tooltip>
+              )}
               <button
                 type="button"
                 aria-label={`关闭 ${tab.title}`}

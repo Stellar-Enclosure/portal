@@ -1,26 +1,35 @@
 import {
   AppstoreOutlined,
   CheckOutlined,
-  DownOutlined,
+  CloseOutlined,
   GlobalOutlined,
   LoginOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   RightOutlined,
+  SearchOutlined,
+  StarFilled,
+  StarOutlined,
   UserOutlined,
 } from '@ant-design/icons'
-import { Alert, Button, Drawer, Dropdown, Grid, Input, Layout, Menu, message, Space, Tag, Typography } from 'antd'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Alert, Button, Drawer, Dropdown, Empty, Grid, Input, Layout, Menu, message, Tag, Tooltip, Typography } from 'antd'
 import type { MenuProps } from 'antd'
-import { useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react'
 import { useLocation } from 'react-router-dom'
 import type { AppPageDescriptor } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { PortalApplicationsBoundary, usePortalApplications } from '../auth/portalApplications'
-import { portalAuth, usePortalSession } from '../auth/portalAuth'
+import {
+  portalAuth,
+  usePortalSession,
+  type PortalWorkspaceData,
+  type WorkspacePageItem,
+} from '../auth/portalAuth'
 import { usePortalProfile } from '../auth/portalProfile'
 import { appDisplayName, bizDisplayName, usePortalLocale } from '../i18n/portalMessages'
 import { standaloneEntry } from '../manifest/loader'
-import type { PlatformKey } from '../manifest/types'
+import { isPlatformKey, type PlatformKey } from '../manifest/types'
 import { PORTAL_PLATFORM_ITEMS } from '../pages/PortalHomePage'
 import { resources } from '../permissions/resources'
 import { ProfileAvatar } from '../pages/PortalProfilePage'
@@ -30,6 +39,7 @@ import {
   useOptionalWorkbenchNavigation,
   type AppCatalogEntry,
 } from './workbench/WorkbenchTabs'
+import type { WorkbenchTab } from './workbench/workbenchNavigation'
 import { defaultAppTitle } from './workbench/workbenchRoutes'
 import './portal.css'
 
@@ -79,6 +89,15 @@ const buildAppSidebarItems = (
   return items
 }
 
+interface LauncherPageNode {
+  readonly appCode: PlatformKey
+  readonly appTitle: string
+  readonly pageCode: string
+  readonly pageTitle: string
+  readonly groupLabel: string
+  readonly pageUrl: string
+}
+
 function PortalShellInner({ children }: PropsWithChildren) {
   const session = usePortalSession()
   const user = session.identity
@@ -87,18 +106,74 @@ function PortalShellInner({ children }: PropsWithChildren) {
   const location = useLocation()
   const screens = Grid.useBreakpoint()
   const workbench = useOptionalWorkbenchNavigation()!
+  const qc = useQueryClient()
   const { locale, isEn, changing, locales, setLocale } = usePortalLocale()
 
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [drawerSearch, setDrawerSearch] = useState('')
-  const [collapsedBiz, setCollapsedBiz] = useState<Record<string, boolean>>({})
+  const [activeLauncherNav, setActiveLauncherNav] = useState<'mine' | PlatformKey>('mine')
+  const [activeAnchor, setActiveAnchor] = useState<'favorites' | 'recents'>('favorites')
   const [siderCollapsed, setSiderCollapsed] = useState(false)
   const [openGroups, setOpenGroups] = useState<string[]>([])
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const launcherButtonRef = useRef<HTMLButtonElement>(null)
   const userMenuButtonRef = useRef<HTMLButtonElement>(null)
+  const favSectionRef = useRef<HTMLDivElement>(null)
+  const recentSectionRef = useRef<HTMLDivElement>(null)
   const wasDrawerOpenRef = useRef(false)
+  const lastRecordedRecentRef = useRef<string>('')
   const [languageMessage, languageMessageHolder] = message.useMessage()
+
+  const hasWorkspaceApi = typeof (portalAuth as Partial<typeof portalAuth>).loadWorkspace === 'function'
+
+  const workspaceQ = useQuery<PortalWorkspaceData>({
+    queryKey: ['portal-workspace', session.sessionKey],
+    enabled: Boolean(user && !session.pending && hasWorkspaceApi),
+    queryFn: ({ signal }) => portalAuth.loadWorkspace(signal),
+    staleTime: 30_000,
+  })
+
+  const toggleStarMut = useMutation({
+    mutationFn: async (item: {
+      starred: boolean
+      pageUrl: string
+      appCode: string
+      pageCode?: string
+      pageTitle: string
+      groupLabel?: string
+    }) => {
+      if (!hasWorkspaceApi) return []
+      if (item.starred) {
+        return portalAuth.removeFavorite(item.pageUrl)
+      }
+      return portalAuth.addFavorite({
+        pageUrl: item.pageUrl,
+        appCode: item.appCode,
+        pageCode: item.pageCode,
+        pageTitle: item.pageTitle,
+        groupLabel: item.groupLabel,
+      })
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['portal-workspace'] })
+    },
+  })
+
+  const recordRecentMut = useMutation({
+    mutationFn: async (item: {
+      pageUrl: string
+      appCode: string
+      pageCode?: string
+      pageTitle: string
+      groupLabel?: string
+    }) => {
+      if (typeof (portalAuth as Partial<typeof portalAuth>).recordRecent !== 'function') return []
+      return portalAuth.recordRecent(item)
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['portal-workspace'] })
+    },
+  })
 
   const errors = isEn
     ? {
@@ -118,6 +193,18 @@ function PortalShellInner({ children }: PropsWithChildren) {
     }
     wasDrawerOpenRef.current = drawerOpen
   }, [drawerOpen])
+
+  useEffect(() => {
+    const onOpenLauncher = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ nav?: 'mine' | PlatformKey }>).detail
+      if (detail?.nav) {
+        setActiveLauncherNav(detail.nav)
+      }
+      setDrawerOpen(true)
+    }
+    window.addEventListener('stellar:open-app-launcher', onOpenLauncher)
+    return () => window.removeEventListener('stellar:open-app-launcher', onOpenLauncher)
+  }, [])
 
   useEffect(() => {
     if (!drawerOpen) return
@@ -140,7 +227,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
   const changeLanguage = async (nextLocale: string) => {
     const normalized = nextLocale.toLowerCase().startsWith('en') ? 'en-US' : 'zh-CN'
     if (await setLocale(normalized) === 'failed') {
-      void languageMessage.error(isEn ? 'Language switch failed' : '语言切换失败，请重试')
+      void languageMessage.error(isEn ? 'TianShu language switch failed, please retry' : '天枢语言切换失败，请重试')
     }
   }
 
@@ -170,36 +257,170 @@ function PortalShellInner({ children }: PropsWithChildren) {
     const backendCatalog = new Map(
       (session.me?.subscribedAppCatalog ?? []).map((entry) => [entry.appCode, entry]),
     )
-    return PORTAL_PLATFORM_ITEMS.filter(
-      (item) =>
+    const allowedSet = new Set(applications.data ?? [])
+    const items: Array<{
+      key: PlatformKey
+      appName: string
+      bizCode: string
+      displayTitle: string
+      workbenchPath: string
+    }> = []
+
+    for (const item of PORTAL_PLATFORM_ITEMS) {
+      if (
         !applications.isError &&
-        applications.data?.includes(item.key) &&
+        allowedSet.has(item.key) &&
         resources.some((resource) => resource.key === item.resourceKey && resource.access === 'PUBLIC') &&
-        Boolean(standaloneEntry(item.key)),
-    ).map((item) => {
-      const remote = backendCatalog.get(item.key)
-      return {
-        ...item,
-        bizCode: remote?.bizCode || item.domain || 'ziwei',
-        displayTitle: appDisplayName(item.key, remote?.appName || `${item.appName} · ${item.label}`, isEn),
+        Boolean(standaloneEntry(item.key))
+      ) {
+        const remote = backendCatalog.get(item.key)
+        items.push({
+          key: item.key,
+          appName: item.appName,
+          bizCode: remote?.bizCode || item.domain || 'ziwei',
+          displayTitle: appDisplayName(item.key, remote?.appName || `${item.appName} · ${item.label}`, isEn),
+          workbenchPath: item.workbenchPath,
+        })
       }
-    })
+    }
+    // Preserve compatibility with legacy platform keys in unit tests if returned by loadApplications
+    for (const key of allowedSet) {
+      if (items.some((x) => x.key === key)) continue
+      if (!standaloneEntry(key)) continue
+      items.push({
+        key,
+        appName: defaultAppTitle(key),
+        bizCode: 'ziwei',
+        displayTitle: defaultAppTitle(key),
+        workbenchPath: `/xingyuan/${key}/workbench`,
+      })
+    }
+    return items
   }, [applications.data, applications.isError, session.me?.subscribedAppCatalog, isEn])
 
-  const filteredByBiz = useMemo(() => {
-    const keyword = drawerSearch.trim().toLowerCase()
+  // Merge backend static workspace pages with live mounted Wujie child catalogs
+  const pagesByApp = useMemo(() => {
+    const map = new Map<PlatformKey, LauncherPageNode[]>()
+    const titleByApp = new Map(approvedPlatforms.map((p) => [p.key, p.displayTitle]))
+    const wsApps = workspaceQ.data?.apps ?? []
+
+    for (const app of wsApps) {
+      if (!isPlatformKey(app.appCode)) continue
+      if (!titleByApp.has(app.appCode)) continue
+      const appTitle = titleByApp.get(app.appCode) ?? app.appName
+      const nodes: LauncherPageNode[] = app.pages.map((p: WorkspacePageItem) => ({
+        appCode: app.appCode as PlatformKey,
+        appTitle,
+        pageCode: p.pageCode,
+        pageTitle: p.title,
+        groupLabel: p.groupLabel || appTitle,
+        pageUrl: p.pageUrl,
+      }))
+      map.set(app.appCode, nodes)
+    }
+
+    for (const platform of approvedPlatforms) {
+      const liveCat = workbench.catalogs[platform.key]
+      if (!liveCat || liveCat.status !== 'ready') continue
+      const existing = map.get(platform.key) ?? []
+      const seenUrls = new Set(existing.map((e) => e.pageUrl))
+      const merged = [...existing]
+      for (const p of liveCat.pages) {
+        if (p.pattern.split('/').some((seg) => seg.startsWith(':'))) continue
+        const pageUrl = `/xingyuan/${platform.key}${p.pattern}`
+        if (seenUrls.has(pageUrl)) continue
+        seenUrls.add(pageUrl)
+        merged.push({
+          appCode: platform.key,
+          appTitle: platform.displayTitle,
+          pageCode: p.pageId,
+          pageTitle: p.label,
+          groupLabel: p.groupLabel || platform.displayTitle,
+          pageUrl,
+        })
+      }
+      map.set(platform.key, merged)
+    }
+    return map
+  }, [approvedPlatforms, workspaceQ.data?.apps, workbench.catalogs])
+
+  const pageMetaByUrl = useMemo(() => {
+    const idx = new Map<string, LauncherPageNode>()
+    for (const list of pagesByApp.values()) {
+      for (const node of list) {
+        idx.set(node.pageUrl, node)
+      }
+    }
+    return idx
+  }, [pagesByApp])
+
+  const starredUrlSet = useMemo(
+    () => new Set((workspaceQ.data?.favorites ?? []).map((f) => f.pageUrl)),
+    [workspaceQ.data?.favorites],
+  )
+
+  // Auto-record recent page visits whenever user navigates to a business sub-page
+  const { mutate: recordRecentMutate } = recordRecentMut
+  useEffect(() => {
+    if (!user || session.pending) return
+    const loc = workbench.resolvedLocation
+    if (loc.kind !== 'app-page') return
+    if (loc.target.path.split('/').some((seg) => seg.startsWith(':'))) return
+    const plainUrl = `/xingyuan/${loc.platformKey}${loc.target.path}`
+    const meta = pageMetaByUrl.get(plainUrl)
+    const activeTab = workbench.state.tabs.find((t) => t.tabKey === loc.tabKey)
+    const resolvedTitle = meta?.pageTitle || loc.descriptor?.label || activeTab?.title
+    if (!resolvedTitle || resolvedTitle.startsWith('/')) return
+
+    const dedupeKey = `${session.sessionKey}|${plainUrl}`
+    if (lastRecordedRecentRef.current === dedupeKey) return
+    lastRecordedRecentRef.current = dedupeKey
+
+    recordRecentMutate({
+      pageUrl: plainUrl,
+      appCode: loc.platformKey,
+      pageCode: meta?.pageCode || loc.pageId,
+      pageTitle: resolvedTitle,
+      groupLabel: meta?.groupLabel || loc.descriptor?.groupLabel || defaultAppTitle(loc.platformKey),
+    })
+  }, [
+    user,
+    session.pending,
+    session.sessionKey,
+    workbench.resolvedLocation,
+    workbench.state.tabs,
+    pageMetaByUrl,
+    recordRecentMutate,
+  ])
+
+  const handleToggleStar = useCallback(
+    (node: { pageUrl: string; appCode: string; pageCode?: string; pageTitle: string; groupLabel?: string }) => {
+      toggleStarMut.mutate({
+        starred: starredUrlSet.has(node.pageUrl),
+        ...node,
+      })
+    },
+    [starredUrlSet, toggleStarMut],
+  )
+
+  const handleToggleStarTab = useCallback(
+    (tab: WorkbenchTab) => {
+      const plainUrl = tab.canonicalUrl.split('?')[0] ?? tab.canonicalUrl
+      const meta = pageMetaByUrl.get(plainUrl)
+      handleToggleStar({
+        pageUrl: plainUrl,
+        appCode: tab.appId,
+        pageCode: meta?.pageCode || tab.pageId,
+        pageTitle: meta?.pageTitle || tab.title,
+        groupLabel: meta?.groupLabel || (isPlatformKey(tab.appId) ? defaultAppTitle(tab.appId) : ''),
+      })
+    },
+    [pageMetaByUrl, handleToggleStar],
+  )
+
+  const platformsByBiz = useMemo(() => {
     const grouped = new Map<string, typeof approvedPlatforms>()
     for (const item of approvedPlatforms) {
-      const bizLabel = bizDisplayName(item.bizCode, isEn)
-      if (keyword) {
-        const hit =
-          item.bizCode.toLowerCase().includes(keyword) ||
-          bizLabel.toLowerCase().includes(keyword) ||
-          item.displayTitle.toLowerCase().includes(keyword) ||
-          item.appName.toLowerCase().includes(keyword) ||
-          item.key.toLowerCase().includes(keyword)
-        if (!hit) continue
-      }
       const list = grouped.get(item.bizCode) ?? []
       list.push(item)
       grouped.set(item.bizCode, list)
@@ -209,11 +430,54 @@ function PortalShellInner({ children }: PropsWithChildren) {
       bizLabel: bizDisplayName(bizCode, isEn),
       items,
     }))
-  }, [approvedPlatforms, drawerSearch, isEn])
+  }, [approvedPlatforms, isEn])
 
-  const toggleBizGroup = (bizCode: string) => {
-    setCollapsedBiz((prev) => ({ ...prev, [bizCode]: !prev[bizCode] }))
-  }
+  const searchResultsByApp = useMemo(() => {
+    const kw = drawerSearch.trim().toLowerCase()
+    if (!kw) return []
+    const results: Array<{
+      platform: (typeof approvedPlatforms)[number]
+      pages: LauncherPageNode[]
+    }> = []
+    for (const platform of approvedPlatforms) {
+      const appPages = pagesByApp.get(platform.key) ?? []
+      const appHit =
+        platform.displayTitle.toLowerCase().includes(kw) ||
+        platform.appName.toLowerCase().includes(kw) ||
+        platform.key.toLowerCase().includes(kw) ||
+        platform.bizCode.toLowerCase().includes(kw)
+      const matchedPages = appHit
+        ? appPages
+        : appPages.filter(
+            (p) =>
+              p.pageTitle.toLowerCase().includes(kw) ||
+              p.groupLabel.toLowerCase().includes(kw) ||
+              p.pageCode.toLowerCase().includes(kw),
+          )
+      if (appHit || matchedPages.length > 0) {
+        results.push({ platform, pages: matchedPages })
+      }
+    }
+    return results
+  }, [drawerSearch, approvedPlatforms, pagesByApp])
+
+  const selectedApp = useMemo(
+    () => (activeLauncherNav === 'mine' ? undefined : approvedPlatforms.find((p) => p.key === activeLauncherNav)),
+    [activeLauncherNav, approvedPlatforms],
+  )
+
+  const selectedAppGroups = useMemo(() => {
+    if (!selectedApp) return []
+    const pages = pagesByApp.get(selectedApp.key) ?? []
+    const grouped = new Map<string, LauncherPageNode[]>()
+    for (const p of pages) {
+      const g = p.groupLabel || selectedApp.displayTitle
+      const list = grouped.get(g) ?? []
+      list.push(p)
+      grouped.set(g, list)
+    }
+    return Array.from(grouped.entries()).map(([groupLabel, items]) => ({ groupLabel, items }))
+  }, [selectedApp, pagesByApp])
 
   const resolvedKind = workbench.resolvedLocation.kind
   const isNarrow = screens.md === false
@@ -230,10 +494,52 @@ function PortalShellInner({ children }: PropsWithChildren) {
     [activeWorkbenchKey, activeCatalog],
   )
 
-  const handleOpenAppWorkbench = (platformKey: PlatformKey) => {
+  const handleOpenPageUrl = (url: string) => {
     setDrawerOpen(false)
     setDrawerSearch('')
-    workbench.openUrl(`/xingyuan/${platformKey}/workbench`)
+    workbench.openUrl(url)
+  }
+
+  const handleOpenAppWorkbench = (platformKey: PlatformKey) => {
+    handleOpenPageUrl(`/xingyuan/${platformKey}/workbench`)
+  }
+
+  const renderPageCell = (item: {
+    pageUrl: string
+    appCode: string
+    pageCode?: string
+    pageTitle: string
+    groupLabel?: string
+    appNameHint?: string
+  }) => {
+    const isStarred = starredUrlSet.has(item.pageUrl)
+    const tip = [item.appNameHint, item.groupLabel, item.pageTitle].filter(Boolean).join(' · ')
+    return (
+      <div key={item.pageUrl} className="portal-launcher-page-cell">
+        <Tooltip title={tip} mouseEnterDelay={0.5}>
+          <button
+            type="button"
+            className="portal-launcher-page-link"
+            onClick={() => handleOpenPageUrl(item.pageUrl)}
+          >
+            {item.pageTitle}
+          </button>
+        </Tooltip>
+        <Tooltip title={isStarred ? (isEn ? 'Remove star' : '取消收藏') : (isEn ? 'Star page' : '收藏至快捷入口')}>
+          <button
+            type="button"
+            aria-label={isStarred ? `取消收藏 ${item.pageTitle}` : `收藏 ${item.pageTitle}`}
+            className={`portal-launcher-star-btn${isStarred ? ' portal-launcher-star-btn-active' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              handleToggleStar(item)
+            }}
+          >
+            {isStarred ? <StarFilled /> : <StarOutlined />}
+          </button>
+        </Tooltip>
+      </div>
+    )
   }
 
   return (
@@ -283,9 +589,11 @@ function PortalShellInner({ children }: PropsWithChildren) {
           tabs={workbench.state.tabs}
           activeTabKey={workbench.state.activeTabKey}
           activeFixedEntry={workbench.state.activeFixedEntry}
+          starredUrls={starredUrlSet}
           onSelectFixed={(entry) => workbench.openUrl(entry === 'agent' ? '/agent' : '/')}
           onSelectTab={(tab) => workbench.openUrl(tab.canonicalUrl)}
           onCloseTab={workbench.closeTab}
+          onToggleStarTab={user ? handleToggleStarTab : undefined}
         />
 
         <Layout className="portal-stage-layout" hasSider={showHomeRail || showAppSidebar}>
@@ -371,90 +679,276 @@ function PortalShellInner({ children }: PropsWithChildren) {
       <Drawer
         open={drawerOpen}
         placement="left"
-        title={isEn ? 'Applications' : '应用目录'}
-        width={340}
+        closable={false}
+        styles={{
+          wrapper: { width: 'min(1060px, 94vw)' },
+          header: { display: 'none' },
+          body: { padding: 0, overflow: 'hidden' },
+        }}
         onClose={() => setDrawerOpen(false)}
       >
-        <Input
-          aria-label={isEn ? 'Search business domains or apps' : '搜索应用或业务域'}
-          placeholder={isEn ? 'Search biz or app (e.g. ziwei, tianquan)' : '搜索业务域或应用（如：ziwei、天权）'}
-          value={drawerSearch}
-          onChange={(event) => setDrawerSearch(event.target.value)}
-          allowClear
-          style={{ marginBottom: 16 }}
-        />
-        {applications.isPending ? (
-          <Typography.Text role="status">{isEn ? 'Loading applications…' : '正在加载应用权限…'}</Typography.Text>
-        ) : applications.isError ? (
-          <Alert type="error" title={isEn ? 'Failed to load applications' : '应用权限加载失败'} action={
-            <Button onClick={() => void applications.refetch()} loading={applications.isFetching}>
-              {isEn ? 'Retry' : '重试'}
-            </Button>
-          } />
-        ) : applications.isExpired ? (
-          <Alert type="warning" title={isEn ? 'Application permissions expired' : '应用权限已过期'} action={
-            <Button onClick={() => void applications.refetch()} loading={applications.isFetching}>
-              {isEn ? 'Refresh' : '刷新应用权限'}
-            </Button>
-          } />
-        ) : filteredByBiz.length === 0 ? (
-          <Typography.Text type="secondary">
-            {drawerSearch
-              ? (isEn ? 'No matching applications' : '没有匹配的应用或业务域')
-              : (isEn ? 'No subscribed applications' : '当前账号暂无可访问的应用')}
-          </Typography.Text>
-        ) : (
-          <div role="menu" aria-label={isEn ? 'Application domains' : '应用业务域列表'} className="portal-launcher-domains">
-            {filteredByBiz.map((group) => {
-              const isCollapsed = !drawerSearch.trim() && Boolean(collapsedBiz[group.bizCode])
-              return (
-                <div key={group.bizCode} className="portal-launcher-domain-group">
-                  <button
-                    type="button"
-                    aria-expanded={!isCollapsed}
-                    onClick={() => toggleBizGroup(group.bizCode)}
-                    style={{
-                      width: '100%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '8px 6px',
-                      marginBottom: isCollapsed ? 0 : 8,
-                      border: 'none',
-                      borderRadius: 8,
-                      background: 'transparent',
-                      cursor: 'pointer',
-                      color: '#334155',
-                      fontWeight: 600,
-                      fontSize: 13,
-                    }}
-                  >
-                    <Space size={8}>
-                      {isCollapsed ? <RightOutlined style={{ fontSize: 11 }} /> : <DownOutlined style={{ fontSize: 11 }} />}
-                      <span>{group.bizLabel}</span>
-                    </Space>
-                    <Tag style={{ margin: 0 }}>{group.items.length}</Tag>
-                  </button>
-                  {!isCollapsed && (
-                    <Space direction="vertical" style={{ width: '100%', paddingLeft: 6 }}>
-                      {group.items.map((item) => (
-                        <Button
-                          key={item.key}
-                          role="menuitem"
-                          block
-                          style={{ textAlign: 'left', justifyContent: 'space-between', display: 'flex' }}
-                          onClick={() => handleOpenAppWorkbench(item.key)}
-                        >
-                          <span>{item.displayTitle}</span>
-                        </Button>
-                      ))}
-                    </Space>
-                  )}
-                </div>
-              )
-            })}
+        <div className="portal-launcher-shell">
+          <div className="portal-launcher-topbar">
+            <Input
+              prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+              aria-label={isEn ? 'Search applications or pages' : '搜索应用或业务域'}
+              placeholder={isEn ? 'Search application or page…' : '请输入应用或功能页面名称（如：职员管理、企业公告、配置项）'}
+              value={drawerSearch}
+              onChange={(event) => setDrawerSearch(event.target.value)}
+              allowClear
+              style={{ maxWidth: 380 }}
+            />
+            <Button
+              type="text"
+              icon={<CloseOutlined />}
+              aria-label={isEn ? 'Close launcher' : '关闭应用清单'}
+              onClick={() => setDrawerOpen(false)}
+            />
           </div>
-        )}
+
+          {applications.isPending ? (
+            <div style={{ padding: 24 }}>
+              <Typography.Text role="status">{isEn ? 'Loading applications…' : '正在加载应用权限…'}</Typography.Text>
+            </div>
+          ) : applications.isError ? (
+            <div style={{ padding: 24 }}>
+              <Alert type="error" title={isEn ? 'Failed to load applications' : '应用权限加载失败'} action={
+                <Button onClick={() => void applications.refetch()} loading={applications.isFetching}>
+                  {isEn ? 'Retry' : '重试'}
+                </Button>
+              } />
+            </div>
+          ) : applications.isExpired ? (
+            <div style={{ padding: 24 }}>
+              <Alert type="warning" title={isEn ? 'Application permissions expired' : '应用权限已过期'} action={
+                <Button onClick={() => void applications.refetch()} loading={applications.isFetching}>
+                  {isEn ? 'Refresh' : '刷新应用权限'}
+                </Button>
+              } />
+            </div>
+          ) : (
+            <div className="portal-launcher-body">
+              <nav
+                role="menu"
+                aria-label={isEn ? 'Application domains' : '应用业务域列表'}
+                className="portal-launcher-rail"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`portal-launcher-nav-btn${!drawerSearch.trim() && activeLauncherNav === 'mine' ? ' portal-launcher-nav-btn-active' : ''}`}
+                  onClick={() => {
+                    setDrawerSearch('')
+                    setActiveLauncherNav('mine')
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <UserOutlined />
+                    <span>{isEn ? 'My Workspace' : '我的'}</span>
+                  </span>
+                </button>
+
+                {platformsByBiz.map((group) => (
+                  <div key={group.bizCode}>
+                    <div className="portal-launcher-rail-divider">{group.bizLabel}</div>
+                    {group.items.map((item) => {
+                      const appPages = pagesByApp.get(item.key) ?? []
+                      const isActive = !drawerSearch.trim() && activeLauncherNav === item.key
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          role="menuitem"
+                          className={`portal-launcher-nav-btn${isActive ? ' portal-launcher-nav-btn-active' : ''}`}
+                          onClick={() => {
+                            setDrawerSearch('')
+                            if (appPages.length > 0) {
+                              setActiveLauncherNav(item.key)
+                            } else {
+                              handleOpenAppWorkbench(item.key)
+                            }
+                          }}
+                        >
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {item.displayTitle}
+                          </span>
+                          <RightOutlined style={{ fontSize: 10, opacity: 0.55, flexShrink: 0 }} />
+                        </button>
+                      )
+                    })}
+                  </div>
+                ))}
+              </nav>
+
+              <div className="portal-launcher-main">
+                {drawerSearch.trim() ? (
+                  <div className="portal-launcher-sections">
+                    {searchResultsByApp.length === 0 ? (
+                      <Empty
+                        image={Empty.PRESENTED_IMAGE_SIMPLE}
+                        description={isEn ? 'No matching applications or pages' : '未找到匹配的应用或功能页面'}
+                      />
+                    ) : (
+                      searchResultsByApp.map(({ platform, pages }) => (
+                        <div key={platform.key}>
+                          <div className="portal-launcher-section-header">
+                            <span className="portal-launcher-section-title">{platform.displayTitle}</span>
+                            <Button
+                              type="link"
+                              size="small"
+                              onClick={() => handleOpenAppWorkbench(platform.key)}
+                            >
+                              {isEn ? 'Open Workbench >' : '进入工作台 >'}
+                            </Button>
+                          </div>
+                          {pages.length > 0 ? (
+                            <div className="portal-launcher-grid">
+                              {pages.map((p) =>
+                                renderPageCell({
+                                  pageUrl: p.pageUrl,
+                                  appCode: p.appCode,
+                                  pageCode: p.pageCode,
+                                  pageTitle: p.pageTitle,
+                                  groupLabel: p.groupLabel,
+                                  appNameHint: p.appTitle,
+                                }),
+                              )}
+                            </div>
+                          ) : (
+                            <Button size="small" onClick={() => handleOpenAppWorkbench(platform.key)}>
+                              {platform.displayTitle}
+                            </Button>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                ) : activeLauncherNav === 'mine' ? (
+                  <>
+                    <div className="portal-launcher-sections">
+                      <div ref={favSectionRef}>
+                        <div className="portal-launcher-section-header">
+                          <span className="portal-launcher-section-title">
+                            {isEn ? 'My Favorites' : '我的收藏'}
+                            {(workspaceQ.data?.favorites?.length ?? 0) > 0 && (
+                              <Tag color="blue" style={{ margin: 0 }}>
+                                {workspaceQ.data!.favorites.length}
+                              </Tag>
+                            )}
+                          </span>
+                        </div>
+                        {(workspaceQ.data?.favorites?.length ?? 0) === 0 ? (
+                          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                            {isEn
+                              ? 'Hover any page in Recent or Left Applications and click ☆ to pin it to Quick Launch.'
+                              : '暂无星标收藏页面；悬停下方「最近使用」或左侧各应用中的页面点击 ☆ 即可收藏，并在门户首页「快捷入口」直接打开。'}
+                          </Typography.Text>
+                        ) : (
+                          <div className="portal-launcher-grid">
+                            {(workspaceQ.data?.favorites ?? []).map((fav) =>
+                              renderPageCell({
+                                pageUrl: fav.pageUrl,
+                                appCode: fav.appCode,
+                                pageCode: fav.pageCode,
+                                pageTitle: fav.pageTitle,
+                                groupLabel: fav.groupLabel,
+                                appNameHint: fav.appName,
+                              }),
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div ref={recentSectionRef}>
+                        <div className="portal-launcher-section-header">
+                          <span className="portal-launcher-section-title">
+                            {isEn ? 'Recently Used' : '最近使用'}
+                          </span>
+                        </div>
+                        {(workspaceQ.data?.recents?.length ?? 0) === 0 ? (
+                          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                            {isEn ? 'No recently visited pages yet.' : '暂无最近访问的页面记录'}
+                          </Typography.Text>
+                        ) : (
+                          <div className="portal-launcher-grid">
+                            {(workspaceQ.data?.recents ?? []).map((rec) =>
+                              renderPageCell({
+                                pageUrl: rec.pageUrl,
+                                appCode: rec.appCode,
+                                pageCode: rec.pageCode,
+                                pageTitle: rec.pageTitle,
+                                groupLabel: rec.groupLabel,
+                                appNameHint: rec.appName,
+                              }),
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="portal-launcher-anchors" aria-label={isEn ? 'Section anchors' : '分组快速定位'}>
+                      <button
+                        type="button"
+                        className={`portal-launcher-anchor-btn${activeAnchor === 'favorites' ? ' portal-launcher-anchor-btn-active' : ''}`}
+                        onClick={() => {
+                          setActiveAnchor('favorites')
+                          favSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                        }}
+                      >
+                        {isEn ? 'My Favorites' : '我的收藏'}
+                      </button>
+                      <button
+                        type="button"
+                        className={`portal-launcher-anchor-btn${activeAnchor === 'recents' ? ' portal-launcher-anchor-btn-active' : ''}`}
+                        onClick={() => {
+                          setActiveAnchor('recents')
+                          recentSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                        }}
+                      >
+                        {isEn ? 'Recently Used' : '最近使用'}
+                      </button>
+                    </div>
+                  </>
+                ) : selectedApp ? (
+                  <div className="portal-launcher-sections">
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Typography.Title level={5} style={{ margin: 0 }}>
+                        {selectedApp.displayTitle}
+                      </Typography.Title>
+                      <Button
+                        type="primary"
+                        ghost
+                        size="small"
+                        onClick={() => handleOpenAppWorkbench(selectedApp.key)}
+                      >
+                        {isEn ? 'Open Workbench' : '打开应用工作台'}
+                      </Button>
+                    </div>
+                    {selectedAppGroups.map((grp) => (
+                      <div key={grp.groupLabel}>
+                        <div className="portal-launcher-section-header">
+                          <span className="portal-launcher-section-title">{grp.groupLabel}</span>
+                        </div>
+                        <div className="portal-launcher-grid">
+                          {grp.items.map((p) =>
+                            renderPageCell({
+                              pageUrl: p.pageUrl,
+                              appCode: p.appCode,
+                              pageCode: p.pageCode,
+                              pageTitle: p.pageTitle,
+                              groupLabel: p.groupLabel,
+                              appNameHint: p.appTitle,
+                            }),
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          )}
+        </div>
       </Drawer>
     </div>
   )

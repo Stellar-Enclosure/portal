@@ -37,7 +37,12 @@ function usePortalApplicationsQuery() {
       const [kind, key] = queryKey
       if (kind === 'portal-manifest') return queryKey[4] === prior.epoch
       if (kind === 'portal-applications') return queryKey[2] === prior.epoch
-      return (kind === 'portal-profile' || kind === 'portal-summary') && key === prior.sessionKey
+      return (
+        kind === 'portal-profile' ||
+        kind === 'portal-summary' ||
+        kind === 'portal-workspace' ||
+        kind === 'portal-announcements'
+      ) && key === prior.sessionKey
     }})
   }, [queryClient, session.epoch, session.pending, session.sessionKey])
 

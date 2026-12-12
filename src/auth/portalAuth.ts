@@ -17,6 +17,70 @@ export interface SubscribedAppCatalogEntry {
   readonly defaultPath: string
 }
 
+export interface WorkspacePageItem {
+  readonly pageCode: string
+  readonly title: string
+  readonly groupLabel: string
+  readonly route: string
+  readonly pageUrl: string
+}
+
+export interface WorkspaceAppCatalog {
+  readonly appCode: string
+  readonly appName: string
+  readonly bizCode: string
+  readonly defaultPath: string
+  readonly pages: readonly WorkspacePageItem[]
+}
+
+export interface WorkspaceFavoriteItem {
+  readonly appCode: string
+  readonly appName?: string
+  readonly pageCode: string
+  readonly pageUrl: string
+  readonly pageTitle: string
+  readonly groupLabel: string
+  readonly createdAt?: string
+}
+
+export interface WorkspaceRecentItem {
+  readonly appCode: string
+  readonly appName?: string
+  readonly pageCode: string
+  readonly pageUrl: string
+  readonly pageTitle: string
+  readonly groupLabel: string
+  readonly visitCount: number
+  readonly lastVisitedAt?: string
+}
+
+export interface PortalWorkspaceData {
+  readonly apps: readonly WorkspaceAppCatalog[]
+  readonly favorites: readonly WorkspaceFavoriteItem[]
+  readonly recents: readonly WorkspaceRecentItem[]
+}
+
+export interface PortalAnnouncementItem {
+  readonly id: number
+  readonly tenantId: number
+  readonly title: string
+  readonly category: string
+  readonly priority: string
+  readonly pinned: boolean
+  readonly summary: string
+  readonly content: string
+  readonly status: string
+  readonly publisherName: string
+  readonly publishTime?: string | null
+  readonly expireTime?: string | null
+}
+
+export interface PortalAnnouncementsFeed {
+  readonly items: readonly PortalAnnouncementItem[]
+  readonly total: number
+  readonly canManage: boolean
+}
+
 export interface DashboardOverview {
   readonly orgCount: number
   readonly deptCount: number
@@ -314,6 +378,42 @@ export function createPortalAuth(
     loadDashboardOverview: async (signal?: AbortSignal): Promise<DashboardOverview> => {
       const tz = getBrowserTimeZone()
       return apiCall<DashboardOverview>(`/dashboard/overview?tz=${encodeURIComponent(tz)}`, { signal })
+    },
+    loadWorkspace: async (signal?: AbortSignal): Promise<PortalWorkspaceData> => {
+      return apiCall<PortalWorkspaceData>('/me/workspace', { signal })
+    },
+    addFavorite: async (item: {
+      pageUrl: string
+      appCode: string
+      pageCode?: string
+      pageTitle: string
+      groupLabel?: string
+    }): Promise<readonly WorkspaceFavoriteItem[]> => {
+      return apiCall<readonly WorkspaceFavoriteItem[]>('/me/favorites', {
+        method: 'POST',
+        body: item,
+      })
+    },
+    removeFavorite: async (pageUrl: string): Promise<readonly WorkspaceFavoriteItem[]> => {
+      return apiCall<readonly WorkspaceFavoriteItem[]>(
+        `/me/favorites?pageUrl=${encodeURIComponent(pageUrl)}`,
+        { method: 'DELETE' },
+      )
+    },
+    recordRecent: async (item: {
+      pageUrl: string
+      appCode: string
+      pageCode?: string
+      pageTitle: string
+      groupLabel?: string
+    }): Promise<readonly WorkspaceRecentItem[]> => {
+      return apiCall<readonly WorkspaceRecentItem[]>('/me/recents', {
+        method: 'POST',
+        body: item,
+      })
+    },
+    loadPortalAnnouncements: async (limit = 6, signal?: AbortSignal): Promise<PortalAnnouncementsFeed> => {
+      return apiCall<PortalAnnouncementsFeed>(`/portal/announcements?limit=${limit}`, { signal })
     },
     autoLogin: async (returnTo?: string, tenantId?: string) => {
       void returnTo
