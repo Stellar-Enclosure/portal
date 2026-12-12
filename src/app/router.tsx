@@ -3,7 +3,12 @@ import { useEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { isPublicOAuthSilentFrame, relayPublicOAuthPopupCode } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import {PortalApplicationsBoundary, usePortalApplications} from '../auth/portalApplications'
-import { PORTAL_CALLBACK_ROUTE, portalAuth, usePortalSession } from '../auth/portalAuth'
+import {
+  PORTAL_CALLBACK_ROUTE,
+  portalAuth,
+  usePortalSession,
+} from '../auth/portalAuth'
+import { hasPortalPagePermission } from '../auth/portalPermissions'
 import { PortalLoginPage } from '../auth/PortalLoginPage'
 import { usePortalLocale } from '../i18n/portalMessages'
 import { standaloneEntry } from '../manifest/loader'
@@ -179,12 +184,26 @@ const WorkbenchStageRouter = () => {
       ? [...mountedApps, 'yaoguang' as const]
       : mountedApps
   const hasSession = Boolean(session.identity && !session.pending)
+  const canViewHome = hasPortalPagePermission(session.me, 'portal.page.home')
+  const canViewProfile = hasPortalPagePermission(session.me, 'portal.page.profile')
+  const canViewAgent = hasPortalPagePermission(session.me, 'portal.page.agent')
 
   return (
     <PortalLayout>
-      {resolved.kind === 'home' && <PortalHomePage allowedPlatformKeys={applications.isError ? [] : applications.data ?? []} scope={session.sessionKey} />}
-      {isAgentView && <AgentPage hasSession={hasSession} />}
-      {workbench.state.tabs.some(tab => tab.appId === 'portal' && tab.pageId === 'profile') && (
+      {resolved.kind === 'home' && (
+        canViewHome
+          ? <PortalHomePage allowedPlatformKeys={applications.isError ? [] : applications.data ?? []} scope={session.sessionKey} />
+          : <Result status="403" title="当前账号无权访问门户首页" />
+      )}
+      {isAgentView && (
+        canViewAgent
+          ? <AgentPage hasSession={hasSession} />
+          : <Result status="403" title="当前账号无权访问 Agent 助手" />
+      )}
+      {resolved.kind === 'profile' && !canViewProfile && (
+        <Result status="403" title="当前账号无权访问个人资料" />
+      )}
+      {canViewProfile && workbench.state.tabs.some(tab => tab.appId === 'portal' && tab.pageId === 'profile') && (
         <div key={session.sessionKey} style={resolved.kind === 'profile' ? undefined : { display: 'none' }}>
           <PortalProfilePage />
         </div>

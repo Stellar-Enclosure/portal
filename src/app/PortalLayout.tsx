@@ -26,6 +26,7 @@ import {
   type PortalWorkspaceData,
   type WorkspacePageItem,
 } from '../auth/portalAuth'
+import { hasPortalPagePermission } from '../auth/portalPermissions'
 import { usePortalProfile } from '../auth/portalProfile'
 import { appDisplayName, bizDisplayName, usePortalLocale } from '../i18n/portalMessages'
 import { standaloneEntry } from '../manifest/loader'
@@ -231,9 +232,12 @@ function PortalShellInner({ children }: PropsWithChildren) {
     }
   }
 
+  const canViewProfile = hasPortalPagePermission(session.me, 'portal.page.profile')
   const userMenuItems: MenuProps['items'] = user
     ? [
-        { key: 'profile', label: isEn ? 'Profile' : '个人资料', icon: <UserOutlined />, onClick: () => workbench.openUrl('/profile') },
+        ...(canViewProfile
+          ? [{ key: 'profile', label: isEn ? 'Profile' : '个人资料', icon: <UserOutlined />, onClick: () => workbench.openUrl('/profile') }]
+          : []),
         {
           key: 'language',
           label: changing ? (isEn ? 'Switching…' : '正在切换语言…') : (isEn ? 'Language' : '语言'),

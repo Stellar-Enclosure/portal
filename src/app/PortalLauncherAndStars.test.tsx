@@ -73,16 +73,15 @@ describe('Portal Dual-Pane App Launcher (Mine + Favorites + Recents + Page Stars
     vi.spyOn(portalAuth, 'getSnapshot').mockReturnValue(signedSession)
     vi.spyOn(portalAuth, 'subscribe').mockReturnValue(() => undefined)
     vi.spyOn(portalAuth, 'loadProfile').mockResolvedValue({
-      subject: '1001',
       username: 'stellar-tester',
-      tenantId: 'control',
       displayName: '星垣超管',
+      realName: '星垣超管',
       mobile: null,
       email: null,
       avatarUrl: null,
       gender: 'UNDISCLOSED',
-      lastLoginAt: null,
-      version: 1,
+      bankCards: [],
+      identityDocs: [],
     })
     vi.spyOn(portalAuth, 'loadApplications').mockResolvedValue({
       tenantId: 'control',

@@ -1,7 +1,12 @@
 import { useSyncExternalStore } from 'react'
 import type { PublicOAuthIdentity } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import type { PortalApplications } from './portalApplications'
-import type { PortalProfile, UpdatePortalProfile, UploadedAvatar } from './portalProfile'
+import type {
+  PortalProfile,
+  SelfLoginLogPage,
+  UpdatePortalProfile,
+  UploadedAvatar,
+} from './portalProfile'
 import { getBrowserTimeZone } from '../utils/dateTime'
 
 export const PORTAL_CALLBACK_ROUTE = '/auth/oidc/callback/:registrationId'
@@ -103,6 +108,7 @@ export interface TianquanMeView {
   readonly userId?: number
   readonly staffId?: number
   readonly username: string
+  readonly displayName?: string
   readonly realName: string
   readonly lastLoginAt?: string | null
   readonly subscribedApps: readonly string[]
@@ -148,6 +154,8 @@ interface ApiEnvelope<T> {
   readonly message?: string
   readonly data: T
 }
+
+export { hasPortalPagePermission, hasPortalActionPermission } from './portalPermissions'
 
 export function detectDefaultTenantCode(hostname?: string): string {
   const host = (hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '')).toLowerCase()
@@ -202,7 +210,7 @@ function buildIdentity(me: TianquanMeView, origin: string): PublicOAuthIdentity 
     tenantId: me.tenantCode,
     clientId: 'stellar-portal-unified',
     username: me.username,
-    displayName: me.realName || me.username,
+    displayName: me.displayName || me.realName || me.username,
     accessExpiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
   }
 }
@@ -445,40 +453,95 @@ export function createPortalAuth(
       }
     },
     loadProfile: async (signal?: AbortSignal): Promise<PortalProfile> => {
-      const me = latestMe ?? (await apiCall<TianquanMeView>('/me/permissions', { signal }))
+      return apiCall<PortalProfile>('/me/profile', { signal })
+    },
+    updateProfile: async (profile: UpdatePortalProfile): Promise<PortalProfile> => {
+      const updated = await apiCall<PortalProfile>('/me/profile', { method: 'PUT', body: profile })
+      if (latestMe && updated.displayName) {
+        publish({ ...latestMe, realName: updated.displayName }, false)
+      }
+      return updated
+    },
+    loadMyLoginLogs: async (
+      params: { result?: string; keyword?: string; pageNo?: number; pageSize?: number },
+      signal?: AbortSignal,
+    ): Promise<SelfLoginLogPage> => {
+      const qs = new URLSearchParams()
+      if (params.result) qs.set('result', params.result)
+      if (params.keyword) qs.set('keyword', params.keyword)
+      if (params.pageNo) qs.set('pageNo', String(params.pageNo))
+      if (params.pageSize) qs.set('pageSize', String(params.pageSize))
+      const suffix = qs.toString() ? `?${qs.toString()}` : ''
+      return apiCall<SelfLoginLogPage>(`/me/login-logs/page${suffix}`, { signal })
+    },
+    uploadFile: async (
+      file: File,
+      category = 'attachments',
+      signal?: AbortSignal,
+    ): Promise<UploadedAvatar> => {
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('category', category)
+      const headers: Record<string, string> = { Accept: 'application/json' }
+      if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+      if (activeTenantCode) headers['X-Tenant-Code'] = activeTenantCode
+      const resp = await baseFetch(`${TIANQUAN_API_PREFIX}/files/upload`, {
+        method: 'POST',
+        headers,
+        body: formData,
+        signal,
+      })
+      const text = await resp.text()
+      const parsed = text ? (JSON.parse(text) as ApiEnvelope<{ objectKey?: string; fileName?: string; contentType?: string; size?: number }>) : null
+      if (!resp.ok || !parsed || parsed.success === false || !parsed.data?.objectKey) {
+        throw new Error(parsed?.message || `上传失败 (${resp.status})`)
+      }
+      const key = parsed.data.objectKey
       return {
-        subject: String(me.userId ?? me.username),
-        username: me.username,
-        tenantId: me.tenantCode,
-        displayName: me.realName || me.username,
-        mobile: null,
-        email: null,
-        avatarUrl: null,
-        gender: 'UNDISCLOSED',
-        lastLoginAt: me.lastLoginAt ?? null,
-        version: 1,
+        fileId: key,
+        url: `${TIANQUAN_API_PREFIX}/files/download?key=${encodeURIComponent(key)}`,
+        fileName: parsed.data.fileName || file.name,
+        contentType: parsed.data.contentType || file.type,
+        size: parsed.data.size ?? file.size,
       }
     },
-    updateProfile: async (profile: UpdatePortalProfile): Promise<PortalProfile> => ({
-      subject: snapshot.identity?.subject ?? '',
-      username: snapshot.identity?.username ?? '',
-      tenantId: snapshot.tenantId ?? activeTenantCode,
-      displayName: profile.displayName,
-      mobile: profile.mobile,
-      email: profile.email,
-      avatarUrl: profile.avatarUrl,
-      gender: profile.gender,
-      lastLoginAt: new Date().toISOString(),
-      version: profile.expectedVersion + 1,
-    }),
-    uploadAvatar: async (file?: File, signal?: AbortSignal): Promise<UploadedAvatar> => {
-      void file
-      void signal
-      throw new Error('请在天权用户档案中管理头像附件')
+    uploadAvatar: async (file: File, signal?: AbortSignal): Promise<UploadedAvatar> => {
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('category', 'avatars')
+      const headers: Record<string, string> = { Accept: 'application/json' }
+      if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+      if (activeTenantCode) headers['X-Tenant-Code'] = activeTenantCode
+      const resp = await baseFetch(`${TIANQUAN_API_PREFIX}/files/upload`, {
+        method: 'POST',
+        headers,
+        body: formData,
+        signal,
+      })
+      const text = await resp.text()
+      const parsed = text ? (JSON.parse(text) as ApiEnvelope<{ objectKey?: string; fileName?: string; contentType?: string; size?: number }>) : null
+      if (!resp.ok || !parsed || parsed.success === false || !parsed.data?.objectKey) {
+        throw new Error(parsed?.message || `上传头像失败 (${resp.status})`)
+      }
+      const key = parsed.data.objectKey
+      return {
+        fileId: key,
+        url: `${TIANQUAN_API_PREFIX}/files/download?key=${encodeURIComponent(key)}`,
+        fileName: parsed.data.fileName || file.name,
+        contentType: parsed.data.contentType || file.type,
+        size: parsed.data.size ?? file.size,
+      }
     },
     loadAvatar: async (url?: string, signal?: AbortSignal): Promise<Blob> => {
-      void url
-      void signal
+      if (!url) return new Blob()
+      if (url.startsWith(`${TIANQUAN_API_PREFIX}/files/download`)) {
+        const headers: Record<string, string> = {}
+        if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+        if (activeTenantCode) headers['X-Tenant-Code'] = activeTenantCode
+        const resp = await baseFetch(url, { headers, signal })
+        if (!resp.ok) throw new Error('头像加载失败')
+        return resp.blob()
+      }
       return new Blob()
     },
     logout: async () => {
