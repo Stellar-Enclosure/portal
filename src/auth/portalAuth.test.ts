@@ -9,7 +9,38 @@ describe('portalAuth unified Tianquan integration', () => {
   it('detects tenant code from hostname', () => {
     expect(detectDefaultTenantCode('control.stellar.k8s.internal.egon.top')).toBe('control')
     expect(detectDefaultTenantCode('test1.stellar.k8s.internal.egon.top')).toBe('test1')
-    expect(detectDefaultTenantCode('test2.stellar.k8s.internal.egon.top')).toBe('test2')
+    expect(detectDefaultTenantCode('acme.stellar.k8s.internal.egon.top')).toBe('acme')
+  })
+
+  it('resolves tenant strictly from URL host via /auth/resolve-tenant', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/auth/resolve-tenant')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            code: 200,
+            data: {
+              id: 2,
+              code: 'test1',
+              name: '测试企业一 (test1)',
+              subdomain: 'test1',
+              domain: 'test1.stellar.k8s.internal.egon.top',
+              status: 'ACTIVE',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response('not found', { status: 404 })
+    }) as unknown as typeof fetch
+
+    const auth = createPortalAuth(undefined, 'https://test1.stellar.k8s.internal.egon.top', '/portal/', {
+      fetch: fetchMock,
+    })
+    const resolved = await auth.resolveCurrentTenant('test1.stellar.k8s.internal.egon.top')
+    expect(resolved.code).toBe('test1')
+    expect(resolved.domain).toBe('test1.stellar.k8s.internal.egon.top')
   })
 
   it('authenticates via /tianquan/api/v1/tianquan/auth/login and loads subscribed apps', async () => {

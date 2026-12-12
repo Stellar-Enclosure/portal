@@ -37,8 +37,18 @@ export interface PortalSession {
   readonly me?: TianquanMeView
 }
 
+export interface ResolvedTenant {
+  readonly id: number
+  readonly code: string
+  readonly name: string
+  readonly subdomain: string
+  readonly domain: string
+  readonly status: string
+  readonly baseDomain?: string
+}
+
 export interface LoginCredentials {
-  readonly tenantCode: string
+  readonly tenantCode?: string
   readonly username: string
   readonly password: string
 }
@@ -52,9 +62,10 @@ interface ApiEnvelope<T> {
 
 export function detectDefaultTenantCode(hostname?: string): string {
   const host = (hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '')).toLowerCase()
-  if (host.startsWith('test1.')) return 'test1'
-  if (host.startsWith('test2.')) return 'test2'
-  if (host.startsWith('control.')) return 'control'
+  const match = /^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\./.exec(host)
+  if (match && host !== 'localhost' && !/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    return match[1]
+  }
   try {
     const saved = typeof window !== 'undefined' ? window.localStorage?.getItem(TENANT_STORAGE_KEY) : null
     if (saved) return saved
@@ -240,13 +251,23 @@ export function createPortalAuth(
       }
     },
     getSnapshot: (): PortalSession => snapshot,
+    resolveCurrentTenant: async (hostname?: string, signal?: AbortSignal): Promise<ResolvedTenant> => {
+      const host = (hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '')).trim()
+      const qs = host ? `?host=${encodeURIComponent(host)}` : ''
+      const resolved = await apiCall<ResolvedTenant>(`/auth/resolve-tenant${qs}`, { signal }, null, '')
+      if (resolved?.code) {
+        activeTenantCode = resolved.code
+      }
+      return resolved
+    },
     loginWithCredentials: async (credentials: LoginCredentials): Promise<TianquanMeView> => {
+      const effTenant = credentials.tenantCode?.trim() || undefined
       const res = await apiCall<{ accessToken: string; tenantCode: string; me: TianquanMeView }>(
         '/auth/login',
         {
           method: 'POST',
           body: {
-            tenantCode: credentials.tenantCode,
+            ...(effTenant ? { tenantCode: effTenant } : {}),
             username: credentials.username,
             password: credentials.password,
             channel: 'BROWSER',
@@ -257,7 +278,7 @@ export function createPortalAuth(
           },
         },
         null,
-        credentials.tenantCode,
+        effTenant ?? '',
       )
       accessToken = res.accessToken
       activeTenantCode = res.tenantCode

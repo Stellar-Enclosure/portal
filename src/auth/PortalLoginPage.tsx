@@ -1,38 +1,59 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ApartmentOutlined,
   AppstoreOutlined,
+  GlobalOutlined,
   LockOutlined,
   SafetyCertificateOutlined,
   UserOutlined,
 } from '@ant-design/icons'
-import { Alert, Button, Form, Input, Select, Space } from 'antd'
-import { detectDefaultTenantCode, portalAuth } from './portalAuth'
+import { Alert, Button, Form, Input, Spin } from 'antd'
+import { portalAuth, type ResolvedTenant } from './portalAuth'
 import './portalLogin.css'
-
-const TENANT_OPTIONS = [
-  { value: 'control', label: 'control（平台总控租户）' },
-  { value: 'test1', label: 'test1（星垣测试企业一）' },
-  { value: 'test2', label: 'test2（星垣测试企业二）' },
-]
 
 export function PortalLoginPage() {
   const [form] = Form.useForm()
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
-  const defaultTenant = detectDefaultTenantCode()
+  const [tenantLoading, setTenantLoading] = useState(true)
+  const [resolvedTenant, setResolvedTenant] = useState<ResolvedTenant | null>(null)
+  const [tenantError, setTenantError] = useState('')
 
-  const handleFinish = async (values: { tenantCode: string; username: string; password: string }) => {
+  const currentHost = typeof window !== 'undefined' ? window.location.hostname : ''
+
+  useEffect(() => {
+    const controller = new AbortController()
+    portalAuth
+      .resolveCurrentTenant(currentHost, controller.signal)
+      .then((t) => {
+        if (controller.signal.aborted) return
+        setTenantError('')
+        setResolvedTenant(t)
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        setResolvedTenant(null)
+        setTenantError(err instanceof Error ? err.message : `当前域名 (${currentHost}) 未绑定已启用的租户`)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setTenantLoading(false)
+        }
+      })
+    return () => controller.abort()
+  }, [currentHost])
+
+  const handleFinish = async (values: { username: string; password: string }) => {
     setErrorMsg('')
     setSubmitting(true)
     try {
       await portalAuth.loginWithCredentials({
-        tenantCode: values.tenantCode.trim(),
+        tenantCode: resolvedTenant?.code,
         username: values.username.trim(),
         password: values.password,
       })
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '登录失败，请检查租户、账号与密码')
+      setErrorMsg(err instanceof Error ? err.message : '登录失败，请检查账号与密码')
     } finally {
       setSubmitting(false)
     }
@@ -48,7 +69,7 @@ export function PortalLoginPage() {
           </div>
           <h1 className="portal-login-title">星垣 · 企业统一工作台</h1>
           <p className="portal-login-subtitle">
-            直连新版天权（Tianquan）统一身份认证与权限治理引擎，一次登录即可按租户开通范围进入天权、天枢、玉衡、瑶光、天机与天璇工作台。
+            按企业专属子域名自动识别租户身份，一次登录即可按租户开通范围进入天权、天枢、玉衡、瑶光、天机与天璇工作台。
           </p>
           <div className="portal-login-highlights">
             <div className="portal-login-highlight-item">
@@ -57,11 +78,11 @@ export function PortalLoginPage() {
             </div>
             <div className="portal-login-highlight-item">
               <ApartmentOutlined style={{ color: '#818cf8', fontSize: 18 }} />
-              <span>多租户隔离 · 开通应用自动联动门户工作台目录</span>
+              <span>多租户域名隔离 · Cilium Gateway 子域名路由自动下发</span>
             </div>
             <div className="portal-login-highlight-item">
               <AppstoreOutlined style={{ color: '#34d399', fontSize: 18 }} />
-              <span>同域共享会话 · 免重复跳转认证直达各业务控制台</span>
+              <span>同域共享会话 · 按租户已购应用动态编排工作台目录</span>
             </div>
           </div>
         </section>
@@ -71,6 +92,41 @@ export function PortalLoginPage() {
             <h2 className="portal-login-card-title">账号登录</h2>
           </div>
 
+          <div className="portal-login-tenant-banner">
+            {tenantLoading ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Spin size="small" />
+                <span>正在根据访问域名识别租户…</span>
+              </div>
+            ) : resolvedTenant ? (
+              <>
+                <div className="portal-login-tenant-name">
+                  <ApartmentOutlined style={{ color: '#38bdf8' }} />
+                  <span>{resolvedTenant.name}</span>
+                </div>
+                <div className="portal-login-tenant-host">
+                  <GlobalOutlined />
+                  <span>{resolvedTenant.domain || currentHost}</span>
+                </div>
+              </>
+            ) : (
+              <div className="portal-login-tenant-host" style={{ color: '#fca5a5' }}>
+                <GlobalOutlined />
+                <span>{currentHost || '未知域名'}</span>
+              </div>
+            )}
+          </div>
+
+          {tenantError && (
+            <Alert
+              type="error"
+              showIcon
+              message="当前域名未绑定有效租户"
+              description={tenantError}
+              style={{ marginBottom: 16 }}
+            />
+          )}
+
           {errorMsg && (
             <Alert type="error" showIcon message={errorMsg} style={{ marginBottom: 16 }} />
           )}
@@ -78,18 +134,10 @@ export function PortalLoginPage() {
           <Form
             form={form}
             layout="vertical"
-            initialValues={{ tenantCode: defaultTenant, username: '', password: '' }}
+            initialValues={{ username: '', password: '' }}
             onFinish={handleFinish}
             requiredMark={false}
           >
-            <Form.Item
-              name="tenantCode"
-              label="所属租户"
-              rules={[{ required: true, message: '请选择所属租户' }]}
-            >
-              <Select options={TENANT_OPTIONS} size="large" />
-            </Form.Item>
-
             <Form.Item
               name="username"
               label="账号"
@@ -100,6 +148,7 @@ export function PortalLoginPage() {
                 prefix={<UserOutlined />}
                 placeholder="请输入登录账号"
                 autoComplete="username"
+                disabled={tenantLoading || !resolvedTenant}
               />
             </Form.Item>
 
@@ -113,6 +162,7 @@ export function PortalLoginPage() {
                 prefix={<LockOutlined />}
                 placeholder="请输入密码"
                 autoComplete="current-password"
+                disabled={tenantLoading || !resolvedTenant}
               />
             </Form.Item>
 
@@ -122,6 +172,7 @@ export function PortalLoginPage() {
               size="large"
               block
               loading={submitting}
+              disabled={tenantLoading || !resolvedTenant}
               style={{
                 height: 44,
                 marginTop: 6,
@@ -133,38 +184,6 @@ export function PortalLoginPage() {
               登录星垣工作台
             </Button>
           </Form>
-
-          <div className="portal-login-quick">
-            <span>快捷填充测试账号：</span>
-            <Space size={6}>
-              <Button
-                size="small"
-                type="link"
-                style={{ padding: 0, color: '#7dd3fc' }}
-                onClick={() => form.setFieldsValue({ tenantCode: 'control', username: 'stellar-tester' })}
-              >
-                control 超管
-              </Button>
-              <span>·</span>
-              <Button
-                size="small"
-                type="link"
-                style={{ padding: 0, color: '#a5b4fc' }}
-                onClick={() => form.setFieldsValue({ tenantCode: 'test1', username: 'tenant-admin' })}
-              >
-                test1 管理员
-              </Button>
-              <span>·</span>
-              <Button
-                size="small"
-                type="link"
-                style={{ padding: 0, color: '#6ee7b7' }}
-                onClick={() => form.setFieldsValue({ tenantCode: 'test2', username: 'tenant2-admin' })}
-              >
-                test2 管理员
-              </Button>
-            </Space>
-          </div>
         </section>
       </div>
     </div>
