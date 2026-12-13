@@ -32,7 +32,12 @@ import {
   type WorkspaceFavoriteItem,
 } from '../auth/portalAuth'
 import { useOptionalWorkbenchNavigation } from '../app/workbench/WorkbenchTabs'
-import { usePortalLocale } from '../i18n/portalMessages'
+import {
+  appDisplayName,
+  localizeGroupLabel,
+  localizePageTitle,
+  usePortalLocale,
+} from '../i18n/portalMessages'
 import type { PlatformKey } from '../manifest/types'
 import { resources } from '../permissions/resources'
 import { PLATFORM_KEYS, type SummaryAdapters } from '../summary/platformSummaryFacade'
@@ -72,8 +77,8 @@ export const PORTAL_PLATFORM_ITEMS: readonly PortalPlatformItem[] = [
     key: 'tianshu',
     appName: '天枢',
     domain: 'ziwei',
-    label: '配置中心',
-    path: '/xingyuan/tianshu/registry',
+    label: '元数据与智能体配置',
+    path: '/xingyuan/tianshu/si/catalog',
     workbenchPath: '/xingyuan/tianshu/workbench',
   },
   {
@@ -99,8 +104,8 @@ export const PORTAL_PLATFORM_ITEMS: readonly PortalPlatformItem[] = [
     key: 'tianxuan',
     appName: '天璇',
     domain: 'ziwei',
-    label: '运行治理',
-    path: '/xingyuan/tianxuan/workbench',
+    label: '云原生运维与运行治理',
+    path: '/xingyuan/tianxuan/dashboard',
     workbenchPath: '/xingyuan/tianxuan/workbench',
   },
 ]
@@ -161,11 +166,11 @@ function resolveTileVisual(fav: WorkspaceFavoriteItem): { bg: string; icon: Reac
   return { bg, icon: <FileTextOutlined /> }
 }
 
-const ANNOUNCEMENT_CATEGORY_LABELS: Record<string, string> = {
-  NOTICE: '通知公告',
-  SYSTEM: '系统升级',
-  POLICY: '制度规范',
-  ACTIVITY: '企业活动',
+const ANNOUNCEMENT_CATEGORY_LABELS: Record<string, { zh: string; en: string }> = {
+  NOTICE: { zh: '通知公告', en: 'Notice' },
+  SYSTEM: { zh: '系统升级', en: 'System Update' },
+  POLICY: { zh: '制度规范', en: 'Policy' },
+  ACTIVITY: { zh: '企业活动', en: 'Activity' },
 }
 
 function TrendBarChart({ data, isEn }: { data: readonly { date: string; count: number }[]; isEn: boolean }) {
@@ -376,7 +381,10 @@ export const PortalHomePage = ({ scope = 'anonymous' }: PortalHomePageProps) => 
               <div className="portal-quick-grid">
                 {favorites.map((fav) => {
                   const visual = resolveTileVisual(fav)
-                  const tip = [fav.appName || fav.appCode, fav.groupLabel, fav.pageTitle].filter(Boolean).join(' · ')
+                  const localizedTitle = localizePageTitle(fav.pageCode, fav.pageTitle, isEn)
+                  const localizedGroup = localizeGroupLabel(fav.groupLabel, isEn)
+                  const localizedApp = appDisplayName(fav.appCode, fav.appName || fav.appCode, isEn)
+                  const tip = [localizedApp, localizedGroup, localizedTitle].filter(Boolean).join(' · ')
                   return (
                     <Tooltip key={fav.pageUrl} title={tip} mouseEnterDelay={0.4}>
                       <div
@@ -393,7 +401,7 @@ export const PortalHomePage = ({ scope = 'anonymous' }: PortalHomePageProps) => 
                       >
                         <button
                           type="button"
-                          aria-label={`取消星标 ${fav.pageTitle}`}
+                          aria-label={isEn ? `Unstar ${localizedTitle}` : `取消星标 ${localizedTitle}`}
                           className="portal-quick-unstar"
                           onClick={(e) => {
                             e.stopPropagation()
@@ -405,7 +413,7 @@ export const PortalHomePage = ({ scope = 'anonymous' }: PortalHomePageProps) => 
                         <div className="portal-quick-icon" style={{ background: visual.bg }}>
                           {visual.icon}
                         </div>
-                        <span className="portal-quick-label">{fav.pageTitle}</span>
+                        <span className="portal-quick-label">{localizedTitle}</span>
                       </div>
                     </Tooltip>
                   )
@@ -633,7 +641,13 @@ export const PortalHomePage = ({ scope = 'anonymous' }: PortalHomePageProps) => 
           <div>
             <Space wrap size={8} style={{ marginBottom: 12 }}>
               {viewingAnn.pinned && <Tag color="gold">{isEn ? 'Pinned' : '置顶'}</Tag>}
-              <Tag color="blue">{ANNOUNCEMENT_CATEGORY_LABELS[viewingAnn.category] ?? viewingAnn.category}</Tag>
+              <Tag color="blue">
+                {ANNOUNCEMENT_CATEGORY_LABELS[viewingAnn.category]
+                  ? (isEn
+                      ? ANNOUNCEMENT_CATEGORY_LABELS[viewingAnn.category].en
+                      : ANNOUNCEMENT_CATEGORY_LABELS[viewingAnn.category].zh)
+                  : viewingAnn.category}
+              </Tag>
               {viewingAnn.publisherName && (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   {isEn ? `By ${viewingAnn.publisherName}` : `发布人：${viewingAnn.publisherName}`}

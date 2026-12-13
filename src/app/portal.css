@@ -337,7 +337,7 @@
 }
 
 .portal-launcher-rail {
-  width: 224px;
+  width: 276px;
   flex-shrink: 0;
   background: #f8fafc;
   border-right: 1px solid #e2e8f0;
@@ -348,8 +348,27 @@
   gap: 2px;
 }
 
+.portal-launcher-nav-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+  transition: background-color 0.15s ease;
+}
+
+.portal-launcher-nav-row:hover,
+.portal-launcher-nav-row:focus-within {
+  background: #eef2ff;
+}
+
+.portal-launcher-nav-row-active {
+  background: #e0e7ff;
+}
+
 .portal-launcher-nav-btn {
   width: 100%;
+  min-width: 0;
+  flex: 1 1 0;
   border: 0;
   background: transparent;
   border-radius: 8px;
@@ -366,15 +385,79 @@
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.portal-launcher-nav-btn:hover {
-  background: #eef2ff;
+.portal-launcher-nav-btn:hover,
+.portal-launcher-nav-row:hover .portal-launcher-nav-btn {
   color: #1d4ed8;
+}
+
+.portal-launcher-nav-btn-solo:hover {
+  background: #eef2ff;
 }
 
 .portal-launcher-nav-btn-active {
   background: #e0e7ff;
   color: #1d4ed8;
   font-weight: 600;
+}
+
+.portal-launcher-nav-row .portal-launcher-nav-btn-active {
+  background: transparent;
+}
+
+.portal-launcher-nav-chevron {
+  font-size: 10px;
+  opacity: 0.55;
+  flex-shrink: 0;
+  transition: opacity 0.15s ease;
+}
+
+.portal-launcher-nav-row:hover .portal-launcher-nav-chevron,
+.portal-launcher-nav-row:focus-within .portal-launcher-nav-chevron {
+  opacity: 0;
+  width: 0;
+  overflow: hidden;
+}
+
+.portal-launcher-open-wb-btn {
+  flex-shrink: 0;
+  border: 1px solid #bfdbfe;
+  background: #ffffff;
+  color: #1d4ed8;
+  border-radius: 6px;
+  padding: 3px 8px;
+  margin-right: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+  opacity: 0;
+  max-width: 0;
+  overflow: hidden;
+  pointer-events: none;
+  box-shadow: 0 1px 2px rgba(29, 78, 216, 0.08);
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.portal-launcher-nav-row:hover .portal-launcher-open-wb-btn,
+.portal-launcher-nav-row:focus-within .portal-launcher-open-wb-btn {
+  opacity: 1;
+  max-width: 132px;
+  pointer-events: auto;
+}
+
+.portal-launcher-open-wb-btn:hover {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.portal-launcher-app-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
 }
 
 .portal-launcher-rail-divider {

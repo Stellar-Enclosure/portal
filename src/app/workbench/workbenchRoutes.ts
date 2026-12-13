@@ -52,10 +52,10 @@ const APP_DEFAULT_TITLES: Record<PlatformKey, string> = {
   'tianquan-shoubing': '身份与安全',
   'tianquan-jianshen': '权限治理',
   yuheng: 'API 网关',
-  tianshu: '配置中心',
+  tianshu: '元数据与智能体配置',
   yaoguang: '知识库与 Wiki',
   tianji: '流程编排',
-  tianxuan: '运行治理',
+  tianxuan: '云原生运维与运行治理',
 }
 
 export function defaultAppTitle(platformKey: PlatformKey): string {

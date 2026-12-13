@@ -3,12 +3,15 @@ import { Alert, Button, Card, Result, Space, Tag, Typography } from 'antd'
 import { standaloneEntry } from '../manifest/loader'
 import type { PlatformKey } from '../manifest/types'
 import { useOptionalWorkbenchNavigation } from '../app/workbench/WorkbenchTabs'
+import { usePortalLocale } from '../i18n/portalMessages'
 
 export interface AgentDeepLinkSpec {
   readonly id: string
   readonly platformKey: PlatformKey
   readonly title: string
+  readonly titleEn: string
   readonly description: string
+  readonly descriptionEn: string
   readonly canonicalUrl: string
   readonly expectedPattern: string
 }
@@ -18,7 +21,9 @@ export const AGENT_DEEP_LINKS: readonly AgentDeepLinkSpec[] = [
     id: 'agent.task.configs',
     platformKey: 'tianshu',
     title: '配置发布',
-    description: '查看并编辑配置发布任务与版本快照',
+    titleEn: 'SI & Agent Catalog',
+    description: '查看并管理平台元数据、AI 提示词与超级智能资源目录',
+    descriptionEn: 'Browse and govern platform metadata, AI prompts, and SI resource catalog',
     canonicalUrl: '/xingyuan/tianshu/publish-tasks',
     expectedPattern: '/publish-tasks',
   },
@@ -26,7 +31,9 @@ export const AGENT_DEEP_LINKS: readonly AgentDeepLinkSpec[] = [
     id: 'agent.task.apis',
     platformKey: 'yuheng',
     title: 'API 接口',
+    titleEn: 'API Catalog',
     description: '检视网关接口目录、路由与限流策略',
+    descriptionEn: 'Inspect gateway interface catalog, routing, and rate-limit policies',
     canonicalUrl: '/xingyuan/yuheng/interface-catalog',
     expectedPattern: '/interface-catalog',
   },
@@ -34,7 +41,9 @@ export const AGENT_DEEP_LINKS: readonly AgentDeepLinkSpec[] = [
     id: 'agent.task.roles',
     platformKey: 'tianquan',
     title: '角色权限',
+    titleEn: 'Roles & IAM',
     description: '管理角色继承、数据权限与资源目录',
+    descriptionEn: 'Manage RBAC3 role inheritance, data scopes, and resource catalog',
     canonicalUrl: '/xingyuan/tianquan/workbench',
     expectedPattern: '/workbench',
   },
@@ -46,6 +55,7 @@ export interface AgentPageProps {
 
 export const AgentPage = ({ hasSession = false }: AgentPageProps) => {
   const workbench = useOptionalWorkbenchNavigation()
+  const { isEn } = usePortalLocale()
 
   return (
     <div className="portal-agent-page" data-testid="agent-page">
@@ -54,10 +64,10 @@ export const AgentPage = ({ hasSession = false }: AgentPageProps) => {
         title={(
           <Space size={8}>
             <RobotOutlined />
-            <span>星垣 Agent 助手</span>
+            <span>{isEn ? 'Stellar Agent Assistant' : '星垣 Agent 助手'}</span>
           </Space>
         )}
-        extra={<Typography.Text type="secondary">固定入口 · 保留业务工作页签</Typography.Text>}
+        extra={<Typography.Text type="secondary">{isEn ? 'Pinned Entry · Preserves Open Tabs' : '固定入口 · 保留业务工作页签'}</Typography.Text>}
       >
         <div className="portal-agent-tasks">
           {AGENT_DEEP_LINKS.map((task) => {
@@ -69,19 +79,21 @@ export const AgentPage = ({ hasSession = false }: AgentPageProps) => {
               || (catalog?.status === 'ready'
                 && !catalog.pages.some((page) => page.pattern === task.expectedPattern))
             const disabledReason = !bindingConfigured
-              ? '子应用入口未配置'
+              ? (isEn ? 'Entry not configured' : '子应用入口未配置')
               : deniedByCatalog
-                ? '当前身份无权访问'
+                ? (isEn ? 'No access permission' : '当前身份无权访问')
                 : undefined
+            const displayTitle = isEn ? task.titleEn : task.title
+            const displayDesc = isEn ? task.descriptionEn : task.description
 
             return (
               <Card key={task.id} size="small" className="portal-agent-task-card">
                 <Space direction="vertical" size={6} style={{ width: '100%' }}>
                   <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-                    <Typography.Text strong>{task.title}</Typography.Text>
+                    <Typography.Text strong>{displayTitle}</Typography.Text>
                     {disabledReason && <Tag color="warning">{disabledReason}</Tag>}
                   </Space>
-                  <Typography.Text type="secondary">{task.description}</Typography.Text>
+                  <Typography.Text type="secondary">{displayDesc}</Typography.Text>
                   <Button
                     type="link"
                     size="small"
@@ -90,7 +102,7 @@ export const AgentPage = ({ hasSession = false }: AgentPageProps) => {
                     onClick={() => workbench?.openUrl(task.canonicalUrl)}
                     style={{ paddingInline: 0 }}
                   >
-                    {`进入${task.title}`}
+                    {isEn ? `Open ${displayTitle}` : `进入${displayTitle}`}
                   </Button>
                 </Space>
               </Card>
@@ -102,14 +114,14 @@ export const AgentPage = ({ hasSession = false }: AgentPageProps) => {
       {!hasSession ? (
         <Result
           status="info"
-          title="登录后可使用星垣知识助手"
-          subTitle="瑶光知识库权限将在当前会话验证后挂载，Portal 不缓存知识内容。"
+          title={isEn ? 'Sign in to use Stellar Knowledge Assistant' : '登录后可使用星垣知识助手'}
+          subTitle={isEn ? 'Yaoguang knowledge permissions mount after session verification. Portal never caches knowledge content.' : '瑶光知识库权限将在当前会话验证后挂载，Portal 不缓存知识内容。'}
         />
       ) : !standaloneEntry('yaoguang') ? (
         <Alert
           type="warning"
           showIcon
-          title="瑶光知识助手未配置子应用入口，业务快捷任务仍可正常使用。"
+          title={isEn ? 'Yaoguang assistant entry is not configured; quick tasks remain available.' : '瑶光知识助手未配置子应用入口，业务快捷任务仍可正常使用。'}
         />
       ) : null}
     </div>

@@ -19,6 +19,7 @@ import type {
   WorkbenchPort,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { usePortalSession } from '../../auth/portalAuth'
+import { appShortTitle, localizePageTitle, usePortalLocale } from '../../i18n/portalMessages'
 import { isPlatformKey, type PlatformKey } from '../../manifest/types'
 import {
   initialWorkbenchNavigationState,
@@ -58,6 +59,7 @@ export function WorkbenchNavigationProvider({ children }: { readonly children: R
   const navigate = useNavigate()
   const navigationType = useNavigationType()
   const session = usePortalSession()
+  const { isEn } = usePortalLocale()
 
   const [state, dispatch] = useReducer(workbenchNavigationReducer, undefined, initialWorkbenchNavigationState)
   const [catalogs, setCatalogs] = useState<Partial<Record<PlatformKey, AppCatalogEntry>>>({})
@@ -157,12 +159,16 @@ export function WorkbenchNavigationProvider({ children }: { readonly children: R
         const check = port.checkLeave({ reason: 'close', tabKey })
         if (check.ok && (check.dirty || check.pendingMutation)) {
           Modal.confirm({
-            title: '确认关闭当前页面',
+            title: isEn ? 'Close Current Tab?' : '确认关闭当前页面',
             content: check.pendingMutation
-              ? '当前页面存在进行中的提交操作，关闭后服务端仍可能继续完成该请求，是否确认关闭？'
-              : '当前页面存在未保存修改，关闭后草稿将被丢弃，是否确认关闭？',
-            okText: '确认关闭',
-            cancelText: '继续保留',
+              ? (isEn
+                  ? 'A submission is currently in progress. Closing the tab will not cancel the server operation. Close anyway?'
+                  : '当前页面存在进行中的提交操作，关闭后服务端仍可能继续完成该请求，是否确认关闭？')
+              : (isEn
+                  ? 'You have unsaved changes on this page. Closing will discard your draft. Close anyway?'
+                  : '当前页面存在未保存修改，关闭后草稿将被丢弃，是否确认关闭？'),
+            okText: isEn ? 'Close Tab' : '确认关闭',
+            cancelText: isEn ? 'Keep Editing' : '继续保留',
             onOk: async () => {
               const closeResult = await port.present({
                 mode: 'close',
@@ -190,7 +196,7 @@ export function WorkbenchNavigationProvider({ children }: { readonly children: R
       }
       executeTabClose(tabKey)
     },
-    [state.tabs, state.navigationId, executeTabClose],
+    [state.tabs, state.navigationId, executeTabClose, isEn],
   )
 
   const requestTenantOrLogoutReset = useCallback(
@@ -208,16 +214,20 @@ export function WorkbenchNavigationProvider({ children }: { readonly children: R
         return
       }
       Modal.confirm({
-        title: '存在未保存修改',
+        title: isEn ? 'Unsaved Changes' : '存在未保存修改',
         content: dirtyApps.some((item) => item.pendingMutation)
-          ? `共有 ${dirtyApps.length} 个应用存在未保存修改或进行中的提交，切换后草稿将被丢弃，是否继续？`
-          : `共有 ${dirtyApps.length} 个应用存在未保存修改，切换后草稿将被丢弃，是否继续？`,
-        okText: '继续切换',
-        cancelText: '取消',
+          ? (isEn
+              ? `${dirtyApps.length} application(s) have unsaved changes or active submissions. Switching will discard drafts. Continue?`
+              : `共有 ${dirtyApps.length} 个应用存在未保存修改或进行中的提交，切换后草稿将被丢弃，是否继续？`)
+          : (isEn
+              ? `${dirtyApps.length} application(s) have unsaved changes. Switching will discard drafts. Continue?`
+              : `共有 ${dirtyApps.length} 个应用存在未保存修改，切换后草稿将被丢弃，是否继续？`),
+        okText: isEn ? 'Continue' : '继续切换',
+        cancelText: isEn ? 'Cancel' : '取消',
         onOk: () => proceed(),
       })
     },
-    [],
+    [isEn],
   )
 
   const reportCatalog = useCallback((platformKey: PlatformKey, update: AppCatalogUpdate) => {
@@ -318,9 +328,20 @@ export function WorkbenchTabs({
   onCloseTab,
   onToggleStarTab,
 }: WorkbenchTabsProps) {
+  const { isEn } = usePortalLocale()
   const homeRef = useRef<HTMLButtonElement>(null)
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const pendingFocusKeyRef = useRef<string | 'home' | undefined>(undefined)
+
+  const resolveTabDisplayTitle = (tab: WorkbenchTab): string => {
+    if (tab.appId === 'portal' && tab.pageId === 'profile') {
+      return isEn ? 'My Profile' : tab.title
+    }
+    if (tab.isWorkbench && isPlatformKey(tab.appId)) {
+      return appShortTitle(tab.appId, tab.title, isEn)
+    }
+    return localizePageTitle(tab.pageId, tab.title, isEn)
+  }
 
   useEffect(() => {
     const focusTarget = pendingFocusKeyRef.current
@@ -345,34 +366,35 @@ export function WorkbenchTabs({
   return (
     <div className="workbench-tabbar" data-testid="workbench-tabbar">
       <div className="workbench-tabbar-fixed">
-        <Tooltip title="Agent 助手">
+        <Tooltip title={isEn ? 'Agent Assistant' : 'Agent 助手'}>
           <Button
             type={activeFixedEntry === 'agent' ? 'primary' : 'text'}
             size="small"
             icon={<RobotOutlined />}
-            aria-label="Agent 助手"
+            aria-label={isEn ? 'Agent Assistant' : 'Agent 助手'}
             aria-current={activeFixedEntry === 'agent' ? 'page' : undefined}
             onClick={() => onSelectFixed('agent')}
           />
         </Tooltip>
-        <Tooltip title="门户首页">
+        <Tooltip title={isEn ? 'Portal Home' : '门户首页'}>
           <Button
             ref={homeRef}
             type={activeFixedEntry === 'home' ? 'primary' : 'text'}
             size="small"
             icon={<HomeOutlined />}
-            aria-label="门户首页"
+            aria-label={isEn ? 'Portal Home' : '门户首页'}
             aria-current={activeFixedEntry === 'home' ? 'page' : undefined}
             onClick={() => onSelectFixed('home')}
           />
         </Tooltip>
       </div>
-      <div className="workbench-tabbar-scroll" role="tablist" aria-label="已打开工作区页签">
+      <div className="workbench-tabbar-scroll" role="tablist" aria-label={isEn ? 'Open workspace tabs' : '已打开工作区页签'}>
         {tabs.map((tab) => {
           const isActive = tab.tabKey === activeTabKey
           const plainUrl = tab.canonicalUrl.split('?')[0] ?? tab.canonicalUrl
           const canStar = Boolean(onToggleStarTab && !tab.isWorkbench && plainUrl.startsWith('/xingyuan/'))
           const isStarred = canStar && Boolean(starredUrls?.has(plainUrl))
+          const displayTitle = resolveTabDisplayTitle(tab)
           return (
             <div
               key={tab.tabKey}
@@ -385,17 +407,17 @@ export function WorkbenchTabs({
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                title={tab.titleOverride}
+                title={tab.titleOverride ?? displayTitle}
                 className="workbench-tab-trigger"
                 onClick={() => onSelectTab(tab)}
               >
-                {tab.title}
+                {displayTitle}
               </button>
               {canStar && (
-                <Tooltip title={isStarred ? '取消星标收藏' : '星标收藏至首页快捷入口'}>
+                <Tooltip title={isStarred ? (isEn ? 'Remove star' : '取消星标收藏') : (isEn ? 'Pin to Quick Launch' : '星标收藏至首页快捷入口')}>
                   <button
                     type="button"
-                    aria-label={isStarred ? `取消收藏 ${tab.title}` : `收藏 ${tab.title}`}
+                    aria-label={isStarred ? (isEn ? `Unstar ${displayTitle}` : `取消收藏 ${displayTitle}`) : (isEn ? `Star ${displayTitle}` : `收藏 ${displayTitle}`)}
                     className={`workbench-tab-star${isStarred ? ' workbench-tab-star-active' : ''}`}
                     onClick={(e) => {
                       e.stopPropagation()
@@ -408,7 +430,7 @@ export function WorkbenchTabs({
               )}
               <button
                 type="button"
-                aria-label={`关闭 ${tab.title}`}
+                aria-label={isEn ? `Close ${displayTitle}` : `关闭 ${displayTitle}`}
                 className="workbench-tab-close"
                 onClick={() => handleCloseClick(tab.tabKey)}
               >

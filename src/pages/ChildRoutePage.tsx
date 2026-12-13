@@ -6,6 +6,7 @@ import type { AppCatalogUpdate, RouteRequest, WorkbenchPort } from '@stellar-enc
 import { PortalLayout } from '../app/PortalLayout'
 import { usePortalSession, type PortalSession } from '../auth/portalAuth'
 import { buildChildProps } from '../bridge/context'
+import { usePortalLocale } from '../i18n/portalMessages'
 import { ManifestLoadError, PORTAL_HOST_VERSION, loadManifest, standaloneEntry } from '../manifest/loader'
 import { isPlatformKey, type PlatformKey } from '../manifest/types'
 import { WujieChild } from '../lifecycle/WujieChild'
@@ -14,32 +15,33 @@ import {
   reduceLifecycle,
 } from '../lifecycle/lifecycleState'
 
-const errorCopy = (error: unknown): string => {
+const errorCopy = (error: unknown, isEn = false): string => {
   if (error instanceof ManifestLoadError) {
     switch (error.code) {
       case 'MANIFEST_VERSION_UNSUPPORTED':
-        return '子应用版本不兼容，暂未挂载'
+        return isEn ? 'Incompatible application version' : '子应用版本不兼容，暂未挂载'
       case 'MANIFEST_RESOURCE_NOT_ALLOWED':
-        return '子应用资源未获部署批准，暂未挂载'
+        return isEn ? 'Application resource is not approved' : '子应用资源未获部署批准，暂未挂载'
       case 'MANIFEST_URL_NOT_ALLOWED':
-        return '子应用地址不安全，暂未挂载'
+        return isEn ? 'Application URL is not allowed' : '子应用地址不安全，暂未挂载'
       case 'MANIFEST_FETCH_FAILED':
-        return '子应用清单加载失败'
+        return isEn ? 'Failed to load application manifest' : '子应用清单加载失败'
       default:
-        return '子应用清单无效'
+        return isEn ? 'Invalid application manifest' : '子应用清单无效'
     }
   }
-  return '子应用加载失败'
+  return isEn ? 'Failed to load application' : '子应用加载失败'
 }
 
 interface MountFailureProps {
   readonly message: string
   readonly standaloneUrl?: string
   readonly retryLabel: string
+  readonly standaloneLabel?: string
   readonly onRetry: () => void
 }
 
-const MountFailure = ({ message, standaloneUrl, retryLabel, onRetry }: MountFailureProps) => (
+const MountFailure = ({ message, standaloneUrl, retryLabel, standaloneLabel = '独立打开', onRetry }: MountFailureProps) => (
   <Alert
     type="error"
     showIcon
@@ -47,7 +49,7 @@ const MountFailure = ({ message, standaloneUrl, retryLabel, onRetry }: MountFail
     description={(
       <Space wrap>
         <Button type="primary" size="small" onClick={onRetry}>{retryLabel}</Button>
-        {standaloneUrl && <a href={standaloneUrl}>独立打开</a>}
+        {standaloneUrl && <a href={standaloneUrl}>{standaloneLabel}</a>}
       </Space>
     )}
   />
@@ -57,17 +59,18 @@ export const ChildRoutePage = () => {
   const { platformKey } = useParams()
   const { pathname, search } = useLocation()
   const session = usePortalSession()
+  const { isEn } = usePortalLocale()
   const routeIntent = `${pathname}${search}`
   let child: React.ReactNode
   if (!isPlatformKey(platformKey)) {
-    child = <Result status="404" title="平台不存在" />
+    child = <Result status="404" title={isEn ? 'Application not found' : '平台不存在'} />
   } else if (!session.identity || session.pending) {
     const url = standaloneEntry(platformKey)
     child = (
       <Result
         status="info"
-        title="登录后可在门户中打开平台"
-        extra={url && <a href={url}>独立打开</a>}
+        title={isEn ? 'Sign in to open this application inside Portal' : '登录后可在门户中打开平台'}
+        extra={url && <a href={url}>{isEn ? 'Open Standalone' : '独立打开'}</a>}
       />
     )
   } else {
@@ -107,6 +110,7 @@ export const AuthorizedChild = ({
   onNavigationRequest,
   onPortReady,
 }: AuthorizedChildProps) => {
+  const { isEn } = usePortalLocale()
   const environment = window.__STELLAR_CONFIG__?.portalEnvironment ?? import.meta.env.VITE_PORTAL_ENV ?? 'local'
   const [lifecycle, dispatch] = useReducer(
     reduceLifecycle,
@@ -131,18 +135,19 @@ export const AuthorizedChild = ({
 
   let content: React.ReactNode
   if (manifestQuery.isPending) {
-    content = <Spin description="加载子应用清单" />
+    content = <Spin description={isEn ? 'Loading application manifest…' : '加载子应用清单'} />
   } else if (manifestQuery.error) {
     content = (
       <MountFailure
-        message={errorCopy(manifestQuery.error)}
+        message={errorCopy(manifestQuery.error, isEn)}
         standaloneUrl={standaloneEntry(platformKey)}
-        retryLabel="重试加载"
+        retryLabel={isEn ? 'Retry' : '重试加载'}
+        standaloneLabel={isEn ? 'Open Standalone' : '独立打开'}
         onRetry={() => { void manifestQuery.refetch() }}
       />
     )
   } else if (!manifestQuery.data) {
-    content = <Typography.Text type="secondary">子应用清单为空</Typography.Text>
+    content = <Typography.Text type="secondary">{isEn ? 'Empty application manifest' : '子应用清单为空'}</Typography.Text>
   } else {
     const isFailure = lifecycle.status === 'MOUNT_FAILED' || lifecycle.status === 'CRASHED'
     const handleRemount = (): void => {
@@ -164,9 +169,10 @@ export const AuthorizedChild = ({
       <div className="portal-child-stage" style={active ? undefined : { display: 'none' }}>
         {isFailure && (
           <MountFailure
-            message={lifecycle.status === 'CRASHED' ? '子应用运行异常' : '子应用加载失败'}
+            message={lifecycle.status === 'CRASHED' ? (isEn ? 'Application runtime error' : '子应用运行异常') : (isEn ? 'Failed to load application' : '子应用加载失败')}
             standaloneUrl={manifestQuery.data.standaloneUrl}
-            retryLabel="重新挂载"
+            retryLabel={isEn ? 'Remount' : '重新挂载'}
+            standaloneLabel={isEn ? 'Open Standalone' : '独立打开'}
             onRetry={handleRemount}
           />
         )}

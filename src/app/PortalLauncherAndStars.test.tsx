@@ -1,13 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, useLocation } from 'react-router-dom'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AdminThemeProvider,
   I18nProvider,
   initI18n,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { portalAuth, type PortalSession } from '../auth/portalAuth'
+import { tianshuLocale } from '../bridge/tianshuLocale'
 import { PortalLayout } from './PortalLayout'
 
 const sessionKey = 'https://control.example/tianquan|1001|control'
@@ -35,10 +36,11 @@ const signedSession: PortalSession = {
     staffId: 1001,
     username: 'stellar-tester',
     realName: '星垣超管',
-    subscribedApps: ['tianquan', 'tianshu'],
+    subscribedApps: ['tianquan', 'tianshu', 'tianxuan'],
     subscribedAppCatalog: [
       { appCode: 'tianquan', appName: '天权 · 身份与权限治理', bizCode: 'ziwei', defaultPath: '/iam/staffs' },
-      { appCode: 'tianshu', appName: '天枢 · 配置与注册中心', bizCode: 'ziwei', defaultPath: '/registry' },
+      { appCode: 'tianshu', appName: '天枢 · 元数据与智能体配置', bizCode: 'ziwei', defaultPath: '/si/catalog' },
+      { appCode: 'tianxuan', appName: '天璇 · 云原生运维与运行治理', bizCode: 'ziwei', defaultPath: '/dashboard' },
     ],
     roleCodes: ['SYSTEM_SUPER_ADMIN'],
     roleNames: ['系统超级管理员'],
@@ -47,13 +49,19 @@ const signedSession: PortalSession = {
   },
 }
 
-describe('Portal Dual-Pane App Launcher (Mine + Favorites + Recents + Page Stars)', () => {
+function LocationProbe() {
+  const location = useLocation()
+  return <div data-testid="current-path">{location.pathname}</div>
+}
+
+describe('Portal Dual-Pane App Launcher (Hover Open Workbench + Tianxuan/Tianshu Menu Migration + ZH/EN i18n)', () => {
   beforeAll(async () => {
     await initI18n({ lng: 'zh-CN', resources: { 'zh-CN': {} } })
   })
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.restoreAllMocks()
+    await tianshuLocale.select('zh-CN')
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
       value: vi.fn().mockImplementation((query: string) => ({
@@ -69,7 +77,11 @@ describe('Portal Dual-Pane App Launcher (Mine + Favorites + Recents + Page Stars
     })
   })
 
-  it('shows Mine (My Favorites & Recently Used), switches to app page groups, searches pages, and toggles stars', async () => {
+  afterEach(async () => {
+    await tianshuLocale.select('zh-CN')
+  })
+
+  it('shows updated Tianshu/Tianxuan descriptions, left-rail hover Open Workbench action, and live ZH/EN switching', async () => {
     vi.spyOn(portalAuth, 'getSnapshot').mockReturnValue(signedSession)
     vi.spyOn(portalAuth, 'subscribe').mockReturnValue(() => undefined)
     vi.spyOn(portalAuth, 'loadProfile').mockResolvedValue({
@@ -86,7 +98,11 @@ describe('Portal Dual-Pane App Launcher (Mine + Favorites + Recents + Page Stars
     vi.spyOn(portalAuth, 'loadApplications').mockResolvedValue({
       tenantId: 'control',
       subject: '1001',
-      applications: [{ applicationCode: 'tianquan' }, { applicationCode: 'tianshu' }],
+      applications: [
+        { applicationCode: 'tianquan' },
+        { applicationCode: 'tianshu' },
+        { applicationCode: 'tianxuan' },
+      ],
       expiresAt: new Date(Date.now() + 3600_000).toISOString(),
     })
     vi.spyOn(portalAuth, 'loadWorkspace').mockResolvedValue({
@@ -115,16 +131,45 @@ describe('Portal Dual-Pane App Launcher (Mine + Favorites + Recents + Page Stars
         },
         {
           appCode: 'tianshu',
-          appName: '天枢 · 配置与注册中心',
+          appName: '天枢 · 元数据与智能体配置',
           bizCode: 'ziwei',
-          defaultPath: '/registry',
+          defaultPath: '/si/catalog',
           pages: [
             {
-              pageCode: 'tianshu.page.configs',
-              title: '配置项管理',
-              groupLabel: '配置管理',
+              pageCode: 'tianshu.page.siCatalog',
+              title: 'SI 资源目录',
+              groupLabel: '超级智能 (SI)',
+              route: '/si/catalog',
+              pageUrl: '/xingyuan/tianshu/si/catalog',
+            },
+          ],
+        },
+        {
+          appCode: 'tianxuan',
+          appName: '天璇 · 云原生运维与运行治理',
+          bizCode: 'ziwei',
+          defaultPath: '/dashboard',
+          pages: [
+            {
+              pageCode: 'tianxuan.page.dashboard',
+              title: '运行总览报表',
+              groupLabel: '运行概览',
+              route: '/dashboard',
+              pageUrl: '/xingyuan/tianxuan/dashboard',
+            },
+            {
+              pageCode: 'tianxuan.page.k8s.workloads',
+              title: '工作负载',
+              groupLabel: 'Kubernetes 运行控制台',
+              route: '/k8s/workloads',
+              pageUrl: '/xingyuan/tianxuan/k8s/workloads',
+            },
+            {
+              pageCode: 'tianxuan.page.config.items',
+              title: '动态配置列表',
+              groupLabel: '动态配置与实例治理',
               route: '/configs',
-              pageUrl: '/xingyuan/tianshu/configs',
+              pageUrl: '/xingyuan/tianxuan/configs',
             },
           ],
         },
@@ -141,12 +186,12 @@ describe('Portal Dual-Pane App Launcher (Mine + Favorites + Recents + Page Stars
       ],
       recents: [
         {
-          appCode: 'tianshu',
-          appName: '天枢 · 配置与注册中心',
-          pageCode: 'tianshu.page.configs',
-          pageUrl: '/xingyuan/tianshu/configs',
-          pageTitle: '配置项管理',
-          groupLabel: '配置管理',
+          appCode: 'tianxuan',
+          appName: '天璇 · 云原生运维与运行治理',
+          pageCode: 'tianxuan.page.config.items',
+          pageUrl: '/xingyuan/tianxuan/configs',
+          pageTitle: '动态配置列表',
+          groupLabel: '动态配置与实例治理',
           visitCount: 3,
         },
       ],
@@ -160,7 +205,7 @@ describe('Portal Dual-Pane App Launcher (Mine + Favorites + Recents + Page Stars
           <I18nProvider>
             <MemoryRouter initialEntries={['/']}>
               <PortalLayout>
-                <div>首页内容</div>
+                <LocationProbe />
               </PortalLayout>
             </MemoryRouter>
           </I18nProvider>
@@ -173,23 +218,37 @@ describe('Portal Dual-Pane App Launcher (Mine + Favorites + Recents + Page Stars
     // Default active tab is "我的" showing 我的收藏 + 最近使用
     expect(await screen.findByRole('menuitem', { name: /我的/ })).toBeInTheDocument()
     expect(await screen.findByText('职员管理')).toBeInTheDocument()
-    expect(screen.getByText('配置项管理')).toBeInTheDocument()
+    expect(screen.getByText('动态配置列表')).toBeInTheDocument()
 
-    // Star the recent page "配置项管理"
-    fireEvent.click(screen.getByRole('button', { name: '收藏 配置项管理' }))
+    // Star the recent page "动态配置列表" under Tianxuan
+    fireEvent.click(screen.getByRole('button', { name: '收藏 动态配置列表' }))
     await waitFor(() => {
       expect(addFavSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          pageUrl: '/xingyuan/tianshu/configs',
-          pageTitle: '配置项管理',
+          pageUrl: '/xingyuan/tianxuan/configs',
+          pageTitle: '动态配置列表',
         }),
       )
     })
 
-    // Click 天权 in left rail -> shows restructured groups 组织与用户 & 企业公告
-    fireEvent.click(screen.getByRole('menuitem', { name: /天权/ }))
-    expect(await screen.findByText('组织与用户')).toBeInTheDocument()
-    expect(screen.getByText('企业公告')).toBeInTheDocument()
-    expect(screen.getByText('公告管理')).toBeInTheDocument()
+    // Click 天璇 in left rail -> shows Tianxuan menus & cloud-native ops introduction, with NO far-right "打开应用工作台" button
+    fireEvent.click(screen.getByRole('menuitem', { name: /天璇 · 云原生运维与运行治理/ }))
+    expect(await screen.findByText('Kubernetes 运行控制台')).toBeInTheDocument()
+    expect(screen.getByText('动态配置与实例治理')).toBeInTheDocument()
+    expect(screen.getByText(/Kubernetes 工作负载\/服务发现\/容器日志运行控制台/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '打开应用工作台' })).not.toBeInTheDocument()
+
+    // Switch language to English via header quick toggle -> translates App Center menus, descriptions, and left-rail hover button
+    fireEvent.click(screen.getByTestId('portal-lang-toggle'))
+    expect(await screen.findByRole('menuitem', { name: /Tianxuan · Cloud-Native Ops & Governance/ })).toBeInTheDocument()
+    expect(screen.getByText('Kubernetes Runtime Console')).toBeInTheDocument()
+    expect(screen.getByText('K8s Workloads')).toBeInTheDocument()
+    expect(screen.getByText('Dynamic Configurations')).toBeInTheDocument()
+
+    // Click the inline left-rail hover "Open Workbench" button next to Tianxuan -> navigates straight to /xingyuan/tianxuan/workbench
+    fireEvent.click(screen.getByRole('button', { name: 'Open Workbench: Tianxuan · Cloud-Native Ops & Governance' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('current-path')).toHaveTextContent('/xingyuan/tianxuan/workbench')
+    })
   })
 })

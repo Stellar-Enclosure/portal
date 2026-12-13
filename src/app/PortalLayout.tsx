@@ -28,7 +28,15 @@ import {
 } from '../auth/portalAuth'
 import { hasPortalPagePermission } from '../auth/portalPermissions'
 import { usePortalProfile } from '../auth/portalProfile'
-import { appDisplayName, bizDisplayName, usePortalLocale } from '../i18n/portalMessages'
+import {
+  appDescription,
+  appDisplayName,
+  appShortTitle,
+  bizDisplayName,
+  localizeGroupLabel,
+  localizePageTitle,
+  usePortalLocale,
+} from '../i18n/portalMessages'
 import { standaloneEntry } from '../manifest/loader'
 import { isPlatformKey, type PlatformKey } from '../manifest/types'
 import { PORTAL_PLATFORM_ITEMS } from '../pages/PortalHomePage'
@@ -53,6 +61,7 @@ const languageName = (locale: string): string => {
 const buildAppSidebarItems = (
   platformKey: PlatformKey,
   catalog: AppCatalogEntry | undefined,
+  isEn: boolean,
 ): NonNullable<MenuProps['items']> => {
   if (!catalog || catalog.status !== 'ready') return []
   const groups = new Map<string, { label: string; children: AppPageDescriptor[] }>()
@@ -64,7 +73,10 @@ const buildAppSidebarItems = (
       if (existing) {
         existing.children.push(page)
       } else {
-        groups.set(page.groupKey, { label: page.groupLabel ?? page.groupKey, children: [page] })
+        groups.set(page.groupKey, {
+          label: localizeGroupLabel(page.groupLabel ?? page.groupKey, isEn),
+          children: [page],
+        })
       }
     } else {
       ungrouped.push(page)
@@ -77,14 +89,14 @@ const buildAppSidebarItems = (
       label: group.label,
       children: group.children.map((page) => ({
         key: `/xingyuan/${platformKey}${page.pattern}`,
-        label: page.label,
+        label: localizePageTitle(page.pageId, page.label, isEn),
       })),
     })
   }
   for (const page of ungrouped) {
     items.push({
       key: `/xingyuan/${platformKey}${page.pattern}`,
-      label: page.label,
+      label: localizePageTitle(page.pageId, page.label, isEn),
     })
   }
   return items
@@ -95,7 +107,9 @@ interface LauncherPageNode {
   readonly appTitle: string
   readonly pageCode: string
   readonly pageTitle: string
+  readonly rawTitle: string
   readonly groupLabel: string
+  readonly rawGroupLabel: string
   readonly pageUrl: string
 }
 
@@ -267,6 +281,8 @@ function PortalShellInner({ children }: PropsWithChildren) {
       appName: string
       bizCode: string
       displayTitle: string
+      shortTitle: string
+      description: string
       workbenchPath: string
     }> = []
 
@@ -283,6 +299,8 @@ function PortalShellInner({ children }: PropsWithChildren) {
           appName: item.appName,
           bizCode: remote?.bizCode || item.domain || 'ziwei',
           displayTitle: appDisplayName(item.key, remote?.appName || `${item.appName} · ${item.label}`, isEn),
+          shortTitle: appShortTitle(item.key, item.label, isEn),
+          description: appDescription(item.key, isEn),
           workbenchPath: item.workbenchPath,
         })
       }
@@ -295,7 +313,9 @@ function PortalShellInner({ children }: PropsWithChildren) {
         key,
         appName: defaultAppTitle(key),
         bizCode: 'ziwei',
-        displayTitle: defaultAppTitle(key),
+        displayTitle: appDisplayName(key, defaultAppTitle(key), isEn),
+        shortTitle: appShortTitle(key, defaultAppTitle(key), isEn),
+        description: appDescription(key, isEn),
         workbenchPath: `/xingyuan/${key}/workbench`,
       })
     }
@@ -316,8 +336,10 @@ function PortalShellInner({ children }: PropsWithChildren) {
         appCode: app.appCode as PlatformKey,
         appTitle,
         pageCode: p.pageCode,
-        pageTitle: p.title,
-        groupLabel: p.groupLabel || appTitle,
+        pageTitle: localizePageTitle(p.pageCode, p.title, isEn),
+        rawTitle: p.title,
+        groupLabel: localizeGroupLabel(p.groupLabel, isEn) || appTitle,
+        rawGroupLabel: p.groupLabel || appTitle,
         pageUrl: p.pageUrl,
       }))
       map.set(app.appCode, nodes)
@@ -338,15 +360,17 @@ function PortalShellInner({ children }: PropsWithChildren) {
           appCode: platform.key,
           appTitle: platform.displayTitle,
           pageCode: p.pageId,
-          pageTitle: p.label,
-          groupLabel: p.groupLabel || platform.displayTitle,
+          pageTitle: localizePageTitle(p.pageId, p.label, isEn),
+          rawTitle: p.label,
+          groupLabel: localizeGroupLabel(p.groupLabel, isEn) || platform.displayTitle,
+          rawGroupLabel: p.groupLabel || platform.displayTitle,
           pageUrl,
         })
       }
       map.set(platform.key, merged)
     }
     return map
-  }, [approvedPlatforms, workspaceQ.data?.apps, workbench.catalogs])
+  }, [approvedPlatforms, workspaceQ.data?.apps, workbench.catalogs, isEn])
 
   const pageMetaByUrl = useMemo(() => {
     const idx = new Map<string, LauncherPageNode>()
@@ -455,7 +479,9 @@ function PortalShellInner({ children }: PropsWithChildren) {
         : appPages.filter(
             (p) =>
               p.pageTitle.toLowerCase().includes(kw) ||
+              p.rawTitle.toLowerCase().includes(kw) ||
               p.groupLabel.toLowerCase().includes(kw) ||
+              p.rawGroupLabel.toLowerCase().includes(kw) ||
               p.pageCode.toLowerCase().includes(kw),
           )
       if (appHit || matchedPages.length > 0) {
@@ -494,8 +520,8 @@ function PortalShellInner({ children }: PropsWithChildren) {
   const activeCatalog = activeWorkbenchKey && applications.data?.includes(activeWorkbenchKey)
     ? workbench.catalogs[activeWorkbenchKey] : undefined
   const appSidebarItems = useMemo(
-    () => (activeWorkbenchKey ? buildAppSidebarItems(activeWorkbenchKey, activeCatalog) : []),
-    [activeWorkbenchKey, activeCatalog],
+    () => (activeWorkbenchKey ? buildAppSidebarItems(activeWorkbenchKey, activeCatalog, isEn) : []),
+    [activeWorkbenchKey, activeCatalog, isEn],
   )
 
   const handleOpenPageUrl = (url: string) => {
@@ -532,7 +558,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
         <Tooltip title={isStarred ? (isEn ? 'Remove star' : '取消收藏') : (isEn ? 'Star page' : '收藏至快捷入口')}>
           <button
             type="button"
-            aria-label={isStarred ? `取消收藏 ${item.pageTitle}` : `收藏 ${item.pageTitle}`}
+            aria-label={isStarred ? (isEn ? `Unstar ${item.pageTitle}` : `取消收藏 ${item.pageTitle}`) : (isEn ? `Star ${item.pageTitle}` : `收藏 ${item.pageTitle}`)}
             className={`portal-launcher-star-btn${isStarred ? ' portal-launcher-star-btn-active' : ''}`}
             onClick={(e) => {
               e.stopPropagation()
@@ -572,6 +598,19 @@ function PortalShellInner({ children }: PropsWithChildren) {
             </Typography.Text>
           </div>
           <div className="portal-brandbar-right">
+            <Tooltip title={isEn ? 'Switch to 简体中文' : 'Switch to English'}>
+              <Button
+                type="text"
+                size="small"
+                icon={<GlobalOutlined />}
+                data-testid="portal-lang-toggle"
+                aria-label={isEn ? 'Switch to Chinese' : '切换为英文'}
+                loading={changing}
+                onClick={() => void changeLanguage(isEn ? 'zh-CN' : 'en-US')}
+              >
+                {isEn ? '中文' : 'EN'}
+              </Button>
+            </Tooltip>
             {user ? (
               <Dropdown menu={{ items: userMenuItems, triggerSubMenuAction: 'click' }} trigger={['click']}
                 placement="bottomRight" autoFocus open={userMenuOpen} onOpenChange={setUserMenuOpen}>
@@ -622,7 +661,9 @@ function PortalShellInner({ children }: PropsWithChildren) {
             >
               <div className="portal-app-sider-header">
                 {!(isNarrow || siderCollapsed) && (
-                  <Typography.Text strong>{defaultAppTitle(activeWorkbenchKey)}</Typography.Text>
+                  <Typography.Text strong>
+                    {appShortTitle(activeWorkbenchKey, defaultAppTitle(activeWorkbenchKey), isEn)}
+                  </Typography.Text>
                 )}
                 {!isNarrow && (
                   <Button
@@ -637,7 +678,11 @@ function PortalShellInner({ children }: PropsWithChildren) {
               {activeCatalog?.status === 'ready' && appSidebarItems.length > 0 ? (
                 <Menu
                   mode="inline"
-                  aria-label={`${defaultAppTitle(activeWorkbenchKey)} 导航`}
+                  aria-label={
+                    isEn
+                      ? `${appShortTitle(activeWorkbenchKey, defaultAppTitle(activeWorkbenchKey), true)} navigation`
+                      : `${defaultAppTitle(activeWorkbenchKey)} 导航`
+                  }
                   items={appSidebarItems}
                   openKeys={openGroups}
                   onOpenChange={(keys) => setOpenGroups(keys as string[])}
@@ -740,7 +785,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`portal-launcher-nav-btn${!drawerSearch.trim() && activeLauncherNav === 'mine' ? ' portal-launcher-nav-btn-active' : ''}`}
+                  className={`portal-launcher-nav-btn portal-launcher-nav-btn-solo${!drawerSearch.trim() && activeLauncherNav === 'mine' ? ' portal-launcher-nav-btn-active' : ''}`}
                   onClick={() => {
                     setDrawerSearch('')
                     setActiveLauncherNav('mine')
@@ -759,25 +804,40 @@ function PortalShellInner({ children }: PropsWithChildren) {
                       const appPages = pagesByApp.get(item.key) ?? []
                       const isActive = !drawerSearch.trim() && activeLauncherNav === item.key
                       return (
-                        <button
+                        <div
                           key={item.key}
-                          type="button"
-                          role="menuitem"
-                          className={`portal-launcher-nav-btn${isActive ? ' portal-launcher-nav-btn-active' : ''}`}
-                          onClick={() => {
-                            setDrawerSearch('')
-                            if (appPages.length > 0) {
-                              setActiveLauncherNav(item.key)
-                            } else {
-                              handleOpenAppWorkbench(item.key)
-                            }
-                          }}
+                          className={`portal-launcher-nav-row${isActive ? ' portal-launcher-nav-row-active' : ''}`}
                         >
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {item.displayTitle}
-                          </span>
-                          <RightOutlined style={{ fontSize: 10, opacity: 0.55, flexShrink: 0 }} />
-                        </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className={`portal-launcher-nav-btn${isActive ? ' portal-launcher-nav-btn-active' : ''}`}
+                            onClick={() => {
+                              setDrawerSearch('')
+                              if (appPages.length > 0 || hasWorkspaceApi) {
+                                setActiveLauncherNav(item.key)
+                              } else {
+                                handleOpenAppWorkbench(item.key)
+                              }
+                            }}
+                          >
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {item.displayTitle}
+                            </span>
+                            <RightOutlined className="portal-launcher-nav-chevron" />
+                          </button>
+                          <button
+                            type="button"
+                            className="portal-launcher-open-wb-btn"
+                            aria-label={isEn ? `Open Workbench: ${item.displayTitle}` : `打开工作台: ${item.displayTitle}`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleOpenAppWorkbench(item.key)
+                            }}
+                          >
+                            {isEn ? 'Open Workbench' : '打开工作台'}
+                          </button>
+                        </div>
                       )
                     })}
                   </div>
@@ -854,9 +914,9 @@ function PortalShellInner({ children }: PropsWithChildren) {
                                 pageUrl: fav.pageUrl,
                                 appCode: fav.appCode,
                                 pageCode: fav.pageCode,
-                                pageTitle: fav.pageTitle,
-                                groupLabel: fav.groupLabel,
-                                appNameHint: fav.appName,
+                                pageTitle: localizePageTitle(fav.pageCode, fav.pageTitle, isEn),
+                                groupLabel: localizeGroupLabel(fav.groupLabel, isEn),
+                                appNameHint: appDisplayName(fav.appCode, fav.appName || fav.appCode, isEn),
                               }),
                             )}
                           </div>
@@ -880,9 +940,9 @@ function PortalShellInner({ children }: PropsWithChildren) {
                                 pageUrl: rec.pageUrl,
                                 appCode: rec.appCode,
                                 pageCode: rec.pageCode,
-                                pageTitle: rec.pageTitle,
-                                groupLabel: rec.groupLabel,
-                                appNameHint: rec.appName,
+                                pageTitle: localizePageTitle(rec.pageCode, rec.pageTitle, isEn),
+                                groupLabel: localizeGroupLabel(rec.groupLabel, isEn),
+                                appNameHint: appDisplayName(rec.appCode, rec.appName || rec.appCode, isEn),
                               }),
                             )}
                           </div>
@@ -915,38 +975,46 @@ function PortalShellInner({ children }: PropsWithChildren) {
                   </>
                 ) : selectedApp ? (
                   <div className="portal-launcher-sections">
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div className="portal-launcher-app-hero">
                       <Typography.Title level={5} style={{ margin: 0 }}>
                         {selectedApp.displayTitle}
                       </Typography.Title>
-                      <Button
-                        type="primary"
-                        ghost
-                        size="small"
-                        onClick={() => handleOpenAppWorkbench(selectedApp.key)}
-                      >
-                        {isEn ? 'Open Workbench' : '打开应用工作台'}
-                      </Button>
+                      {selectedApp.description && (
+                        <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                          {selectedApp.description}
+                        </Typography.Text>
+                      )}
                     </div>
-                    {selectedAppGroups.map((grp) => (
-                      <div key={grp.groupLabel}>
-                        <div className="portal-launcher-section-header">
-                          <span className="portal-launcher-section-title">{grp.groupLabel}</span>
+                    {selectedAppGroups.length === 0 ? (
+                      <Empty
+                        image={Empty.PRESENTED_IMAGE_SIMPLE}
+                        description={
+                          isEn
+                            ? 'No menu items available. Hover the application on the left and click "Open Workbench".'
+                            : '当前暂无展示菜单，可悬浮左侧应用点击「打开工作台」直接进入。'
+                        }
+                      />
+                    ) : (
+                      selectedAppGroups.map((grp) => (
+                        <div key={grp.groupLabel}>
+                          <div className="portal-launcher-section-header">
+                            <span className="portal-launcher-section-title">{grp.groupLabel}</span>
+                          </div>
+                          <div className="portal-launcher-grid">
+                            {grp.items.map((p) =>
+                              renderPageCell({
+                                pageUrl: p.pageUrl,
+                                appCode: p.appCode,
+                                pageCode: p.pageCode,
+                                pageTitle: p.pageTitle,
+                                groupLabel: p.groupLabel,
+                                appNameHint: p.appTitle,
+                              }),
+                            )}
+                          </div>
                         </div>
-                        <div className="portal-launcher-grid">
-                          {grp.items.map((p) =>
-                            renderPageCell({
-                              pageUrl: p.pageUrl,
-                              appCode: p.appCode,
-                              pageCode: p.pageCode,
-                              pageTitle: p.pageTitle,
-                              groupLabel: p.groupLabel,
-                              appNameHint: p.appTitle,
-                            }),
-                          )}
-                        </div>
-                      </div>
-                    ))}
+                      ))
+                    )}
                   </div>
                 ) : null}
               </div>

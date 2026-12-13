@@ -54,6 +54,7 @@ import {
   type UpdatePortalProfile,
 } from '../auth/portalProfile'
 import { isPortalAvatarAddress, portalAvatarPath } from '../auth/portalAvatarPath'
+import { usePortalLocale } from '../i18n/portalMessages'
 import { formatLocalDateTime, getBrowserTimeZone } from '../utils/dateTime'
 
 type ProfileSection = 'basic' | 'bank' | 'identity' | 'staff' | 'loginLogs'
@@ -154,6 +155,7 @@ export function ProfileAvatar({ url, size = 28 }: { readonly url?: string | null
 export function PortalProfilePage() {
   const session = usePortalSession()
   const profile = usePortalProfile()
+  const { isEn } = usePortalLocale()
   const queryClient = useQueryClient()
   const [messageApi, messageHolder] = message.useMessage()
 
@@ -463,18 +465,23 @@ export function PortalProfilePage() {
 
   const navItems = useMemo(() => {
     const items: Array<{ key: ProfileSection; title: string; sub: string; icon: React.ReactNode; badge?: string }> = [
-      { key: 'basic', title: '基础信息', sub: '个人基本资料与联系方式', icon: <UserOutlined /> },
+      {
+        key: 'basic',
+        title: isEn ? 'Basic Profile' : '基础信息',
+        sub: isEn ? 'Personal profile and contact details' : '个人基本资料与联系方式',
+        icon: <UserOutlined />,
+      },
       {
         key: 'bank',
-        title: '银行卡',
-        sub: '银行卡与收款账户',
+        title: isEn ? 'Bank Cards' : '银行卡',
+        sub: isEn ? 'Payroll and reimbursement accounts' : '银行卡与收款账户',
         icon: <BankOutlined />,
         badge: String(data?.bankCards?.length ?? 0),
       },
       {
         key: 'identity',
-        title: '证件信息',
-        sub: '按国家聚合证件类型与法定证件',
+        title: isEn ? 'Identity Documents' : '证件信息',
+        sub: isEn ? 'National IDs, passports, and licenses' : '按国家聚合证件类型与法定证件',
         icon: <IdcardOutlined />,
         badge: String(data?.identityDocs?.length ?? 0),
       },
@@ -482,8 +489,8 @@ export function PortalProfilePage() {
     if (hasStaff && data?.staff) {
       items.push({
         key: 'staff',
-        title: '职员与履历',
-        sub: '任职信息、工作与教育经历',
+        title: isEn ? 'Staff & Career' : '职员与履历',
+        sub: isEn ? 'Organization, work & education history' : '任职信息、工作与教育经历',
         icon: <SolutionOutlined />,
         badge: data.staff.grade || undefined,
       })
@@ -491,13 +498,13 @@ export function PortalProfilePage() {
     if (canViewLogs) {
       items.push({
         key: 'loginLogs',
-        title: '登录日志',
-        sub: '本人登录时间、设备与结果记录',
+        title: isEn ? 'Sign-In Logs' : '登录日志',
+        sub: isEn ? 'Recent sign-in timestamps and devices' : '本人登录时间、设备与结果记录',
         icon: <ClockCircleOutlined />,
       })
     }
     return items
-  }, [data, hasStaff, canViewLogs])
+  }, [data, hasStaff, canViewLogs, isEn])
 
   if (profile.isPending) return <div className="portal-profile-page"><Skeleton active paragraph={{ rows: 8 }} /></div>
   if (!data || profile.isError) {
@@ -506,9 +513,9 @@ export function PortalProfilePage() {
         <Alert
           type="error"
           showIcon
-          title="个人资料加载失败"
+          title={isEn ? 'Failed to load profile' : '个人资料加载失败'}
           description={profile.error instanceof Error ? profile.error.message : undefined}
-          action={<Button onClick={() => void profile.refetch()}>重试</Button>}
+          action={<Button onClick={() => void profile.refetch()}>{isEn ? 'Retry' : '重试'}</Button>}
         />
       </div>
     )
@@ -523,25 +530,25 @@ export function PortalProfilePage() {
       <div className="portal-profile-heading">
         <div>
           <Space align="center" size={10}>
-            <Typography.Title level={3} style={{ margin: 0 }}>个人资料</Typography.Title>
-            {editing && canEditCurrentSection && <Tag color="blue">编辑模式</Tag>}
+            <Typography.Title level={3} style={{ margin: 0 }}>{isEn ? 'My Profile' : '个人资料'}</Typography.Title>
+            {editing && canEditCurrentSection && <Tag color="blue">{isEn ? 'Editing' : '编辑模式'}</Tag>}
           </Space>
           <Typography.Text type="secondary" style={{ display: 'block', marginTop: 4, fontSize: 13 }}>
             {editing && canEditCurrentSection
-              ? '当前处于编辑状态，修改后保存即可生效。'
-              : '查看个人基础资料、银行卡、证件信息与本人登录记录。'}
+              ? (isEn ? 'Editing mode active. Save your changes when done.' : '当前处于编辑状态，修改后保存即可生效。')
+              : (isEn ? 'View personal details, bank accounts, identity documents, and sign-in history.' : '查看个人基础资料、银行卡、证件信息与本人登录记录。')}
           </Typography.Text>
         </div>
         {canEditCurrentSection && (
           <Space>
             {!editing ? (
               <Button type="primary" icon={<EditOutlined />} onClick={enterEditMode}>
-                编辑信息
+                {isEn ? 'Edit Profile' : '编辑信息'}
               </Button>
             ) : section === 'basic' ? (
               <>
                 <Button disabled={saveMutation.isPending || uploadingAvatar} onClick={cancelEditMode}>
-                  取消
+                  {isEn ? 'Cancel' : '取消'}
                 </Button>
                 <Button
                   type="primary"
@@ -549,12 +556,12 @@ export function PortalProfilePage() {
                   disabled={uploadingAvatar}
                   onClick={() => void handleSaveBasic()}
                 >
-                  保存
+                  {isEn ? 'Save' : '保存'}
                 </Button>
               </>
             ) : (
               <Button type="primary" onClick={cancelEditMode}>
-                完成编辑
+                {isEn ? 'Done' : '完成编辑'}
               </Button>
             )}
           </Space>
