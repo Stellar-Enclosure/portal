@@ -598,19 +598,6 @@ function PortalShellInner({ children }: PropsWithChildren) {
             </Typography.Text>
           </div>
           <div className="portal-brandbar-right">
-            <Tooltip title={isEn ? 'Switch to 简体中文' : 'Switch to English'}>
-              <Button
-                type="text"
-                size="small"
-                icon={<GlobalOutlined />}
-                data-testid="portal-lang-toggle"
-                aria-label={isEn ? 'Switch to Chinese' : '切换为英文'}
-                loading={changing}
-                onClick={() => void changeLanguage(isEn ? 'zh-CN' : 'en-US')}
-              >
-                {isEn ? '中文' : 'EN'}
-              </Button>
-            </Tooltip>
             {user ? (
               <Dropdown menu={{ items: userMenuItems, triggerSubMenuAction: 'click' }} trigger={['click']}
                 placement="bottomRight" autoFocus open={userMenuOpen} onOpenChange={setUserMenuOpen}>

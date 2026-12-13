@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -238,8 +238,11 @@ describe('Portal Dual-Pane App Launcher (Hover Open Workbench + Tianxuan/Tianshu
     expect(screen.getByText(/Kubernetes 工作负载\/服务发现\/容器日志运行控制台/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '打开应用工作台' })).not.toBeInTheDocument()
 
-    // Switch language to English via header quick toggle -> translates App Center menus, descriptions, and left-rail hover button
-    fireEvent.click(screen.getByTestId('portal-lang-toggle'))
+    // No duplicate outer language toggle button in top-right header; switching language via user menu locale store translates App Center
+    expect(screen.queryByTestId('portal-lang-toggle')).not.toBeInTheDocument()
+    await act(async () => {
+      await tianshuLocale.select('en-US')
+    })
     const myWorkspaceBtn = await screen.findByRole('menuitem', { name: /My Workspace/ })
     expect(myWorkspaceBtn).toHaveClass('portal-launcher-nav-btn-solo')
     const tianxuanBtn = await screen.findByRole('menuitem', { name: /Tianxuan · Cloud-Native Ops & Governance/ })
