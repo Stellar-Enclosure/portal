@@ -215,10 +215,11 @@ describe('Portal Dual-Pane App Launcher (Hover Open Workbench + Tianxuan/Tianshu
 
     fireEvent.click(screen.getByRole('button', { name: '应用目录' }))
 
-    // Default active tab is "我的" showing 我的收藏 + 最近使用
+    // Default active tab is "我的" showing 我的收藏 + 最近使用 (with 12-item caps)
     expect(await screen.findByRole('menuitem', { name: /我的/ })).toBeInTheDocument()
     expect(await screen.findByText('职员管理')).toBeInTheDocument()
     expect(screen.getByText('动态配置列表')).toBeInTheDocument()
+    expect(screen.getAllByText('1/12')).toHaveLength(2)
 
     // Star the recent page "动态配置列表" under Tianxuan
     fireEvent.click(screen.getByRole('button', { name: '收藏 动态配置列表' }))

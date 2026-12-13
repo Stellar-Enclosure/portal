@@ -337,7 +337,7 @@ export const PortalHomePage = ({ scope = 'anonymous' }: PortalHomePageProps) => 
   }
 
   const data = overviewQ.data
-  const favorites = workspaceQ.data?.favorites ?? []
+  const favorites = (workspaceQ.data?.favorites ?? []).slice(0, 12)
   const annFeed = announcementsQ.data
   const announcements = annFeed?.items ?? []
 

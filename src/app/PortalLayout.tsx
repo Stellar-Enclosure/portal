@@ -382,9 +382,21 @@ function PortalShellInner({ children }: PropsWithChildren) {
     return idx
   }, [pagesByApp])
 
-  const starredUrlSet = useMemo(
-    () => new Set((workspaceQ.data?.favorites ?? []).map((f) => f.pageUrl)),
+  const MAX_WORKSPACE_FAVORITES = 12
+  const MAX_WORKSPACE_RECENTS = 12
+
+  const visibleFavorites = useMemo(
+    () => (workspaceQ.data?.favorites ?? []).slice(0, MAX_WORKSPACE_FAVORITES),
     [workspaceQ.data?.favorites],
+  )
+  const visibleRecents = useMemo(
+    () => (workspaceQ.data?.recents ?? []).slice(0, MAX_WORKSPACE_RECENTS),
+    [workspaceQ.data?.recents],
+  )
+
+  const starredUrlSet = useMemo(
+    () => new Set(visibleFavorites.map((f) => f.pageUrl)),
+    [visibleFavorites],
   )
 
   // Auto-record recent page visits whenever user navigates to a business sub-page
@@ -887,14 +899,12 @@ function PortalShellInner({ children }: PropsWithChildren) {
                         <div className="portal-launcher-section-header">
                           <span className="portal-launcher-section-title">
                             {isEn ? 'My Favorites' : '我的收藏'}
-                            {(workspaceQ.data?.favorites?.length ?? 0) > 0 && (
-                              <Tag color="blue" style={{ margin: 0 }}>
-                                {workspaceQ.data!.favorites.length}
-                              </Tag>
-                            )}
+                            <Tag color="blue" style={{ margin: 0 }}>
+                              {visibleFavorites.length}/{MAX_WORKSPACE_FAVORITES}
+                            </Tag>
                           </span>
                         </div>
-                        {(workspaceQ.data?.favorites?.length ?? 0) === 0 ? (
+                        {visibleFavorites.length === 0 ? (
                           <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                             {isEn
                               ? 'Hover any page in Recent or Left Applications and click ☆ to pin it to Quick Launch.'
@@ -902,7 +912,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
                           </Typography.Text>
                         ) : (
                           <div className="portal-launcher-grid">
-                            {(workspaceQ.data?.favorites ?? []).map((fav) =>
+                            {visibleFavorites.map((fav) =>
                               renderPageCell({
                                 pageUrl: fav.pageUrl,
                                 appCode: fav.appCode,
@@ -920,15 +930,18 @@ function PortalShellInner({ children }: PropsWithChildren) {
                         <div className="portal-launcher-section-header">
                           <span className="portal-launcher-section-title">
                             {isEn ? 'Recently Used' : '最近使用'}
+                            <Tag style={{ margin: 0 }}>
+                              {visibleRecents.length}/{MAX_WORKSPACE_RECENTS}
+                            </Tag>
                           </span>
                         </div>
-                        {(workspaceQ.data?.recents?.length ?? 0) === 0 ? (
+                        {visibleRecents.length === 0 ? (
                           <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                             {isEn ? 'No recently visited pages yet.' : '暂无最近访问的页面记录'}
                           </Typography.Text>
                         ) : (
                           <div className="portal-launcher-grid">
-                            {(workspaceQ.data?.recents ?? []).map((rec) =>
+                            {visibleRecents.map((rec) =>
                               renderPageCell({
                                 pageUrl: rec.pageUrl,
                                 appCode: rec.appCode,
