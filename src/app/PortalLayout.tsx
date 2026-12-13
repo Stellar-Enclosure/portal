@@ -652,7 +652,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
 
           {showAppSidebar && activeWorkbenchKey && (
             <Layout.Sider
-              width={233}
+              width={264}
               collapsedWidth={isNarrow ? 44 : 54}
               collapsed={isNarrow || siderCollapsed}
               theme="light"
@@ -661,7 +661,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
             >
               <div className="portal-app-sider-header">
                 {!(isNarrow || siderCollapsed) && (
-                  <Typography.Text strong>
+                  <Typography.Text strong style={{ flex: 1, minWidth: 0, lineHeight: 1.35 }}>
                     {appShortTitle(activeWorkbenchKey, defaultAppTitle(activeWorkbenchKey), isEn)}
                   </Typography.Text>
                 )}
@@ -669,6 +669,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
                   <Button
                     type="text"
                     size="small"
+                    style={{ flexShrink: 0 }}
                     aria-label={siderCollapsed ? (isEn ? 'Expand menu' : '展开菜单') : (isEn ? 'Collapse menu' : '收起菜单')}
                     icon={siderCollapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
                     onClick={() => setSiderCollapsed((prev) => !prev)}
@@ -730,7 +731,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
         placement="left"
         closable={false}
         styles={{
-          wrapper: { width: 'min(1060px, 94vw)' },
+          wrapper: { width: 'min(1180px, 95vw)' },
           header: { display: 'none' },
           body: { padding: 0, overflow: 'hidden' },
         }}
@@ -798,11 +799,14 @@ function PortalShellInner({ children }: PropsWithChildren) {
                 </button>
 
                 {platformsByBiz.map((group) => (
-                  <div key={group.bizCode}>
+                  <div key={group.bizCode} className="portal-launcher-rail-group">
                     <div className="portal-launcher-rail-divider">{group.bizLabel}</div>
                     {group.items.map((item) => {
                       const appPages = pagesByApp.get(item.key) ?? []
                       const isActive = !drawerSearch.trim() && activeLauncherNav === item.key
+                      const sepIdx = item.displayTitle.indexOf(' · ')
+                      const titleHead = sepIdx >= 0 ? item.displayTitle.slice(0, sepIdx) : item.displayTitle
+                      const titleSub = sepIdx >= 0 ? item.displayTitle.slice(sepIdx + 3) : ''
                       return (
                         <div
                           key={item.key}
@@ -811,6 +815,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
                           <button
                             type="button"
                             role="menuitem"
+                            aria-label={item.displayTitle}
                             className={`portal-launcher-nav-btn${isActive ? ' portal-launcher-nav-btn-active' : ''}`}
                             onClick={() => {
                               setDrawerSearch('')
@@ -821,8 +826,9 @@ function PortalShellInner({ children }: PropsWithChildren) {
                               }
                             }}
                           >
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {item.displayTitle}
+                            <span className="portal-launcher-nav-label">
+                              <span className="portal-launcher-nav-name">{titleHead}</span>
+                              {titleSub && <span className="portal-launcher-nav-sub">{titleSub}</span>}
                             </span>
                             <RightOutlined className="portal-launcher-nav-chevron" />
                           </button>

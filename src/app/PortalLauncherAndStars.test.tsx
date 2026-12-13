@@ -240,7 +240,11 @@ describe('Portal Dual-Pane App Launcher (Hover Open Workbench + Tianxuan/Tianshu
 
     // Switch language to English via header quick toggle -> translates App Center menus, descriptions, and left-rail hover button
     fireEvent.click(screen.getByTestId('portal-lang-toggle'))
-    expect(await screen.findByRole('menuitem', { name: /Tianxuan · Cloud-Native Ops & Governance/ })).toBeInTheDocument()
+    const myWorkspaceBtn = await screen.findByRole('menuitem', { name: /My Workspace/ })
+    expect(myWorkspaceBtn).toHaveClass('portal-launcher-nav-btn-solo')
+    const tianxuanBtn = await screen.findByRole('menuitem', { name: /Tianxuan · Cloud-Native Ops & Governance/ })
+    expect(tianxuanBtn.querySelector('.portal-launcher-nav-name')).toHaveTextContent('Tianxuan')
+    expect(tianxuanBtn.querySelector('.portal-launcher-nav-sub')).toHaveTextContent('Cloud-Native Ops & Governance')
     expect(screen.getByText('Kubernetes Runtime Console')).toBeInTheDocument()
     expect(screen.getByText('K8s Workloads')).toBeInTheDocument()
     expect(screen.getByText('Dynamic Configurations')).toBeInTheDocument()
