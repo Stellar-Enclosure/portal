@@ -1,7 +1,7 @@
 /** Resolve only the two registered, same-origin private avatar URL shapes. */
 export function portalAvatarPath(value: string, baseUrl: string): string | undefined {
   try {
-    if (/[?#%\\\u0000-\u0020\u007f]/.test(value)) return undefined
+    if (/[?#%\\]/.test(value) || Array.from(value).some((ch) => ch.charCodeAt(0) <= 32 || ch.charCodeAt(0) === 127)) return undefined
     const origin = new URL(baseUrl).origin
     const path = value.startsWith('/') ? value : value.startsWith(origin + '/') ? value.slice(origin.length) : ''
     return /^(?:\/portal)?(\/api\/v1\/portal\/files\/avatar\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/

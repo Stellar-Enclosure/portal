@@ -124,7 +124,7 @@ class ChildErrorBoundary extends Component<ChildErrorBoundaryProps, ChildErrorBo
         <Alert
           type="error"
           showIcon
-          message="子应用运行异常"
+          title="子应用运行异常"
           description="当前子应用已隔离，可重新挂载或独立打开。"
         />
       )
@@ -517,6 +517,15 @@ export const WujieChild = ({
         target,
         tabKey,
         signal: controller.signal,
+      }).then((result) => {
+        if (controller.signal.aborted || result.ok) return
+        if (result.code === 'TIMEOUT') {
+          onStateRef.current({
+            type: 'MOUNT_FAILED',
+            code: 'WORKBENCH_PRESENT_TIMEOUT',
+            message: 'Child workbench presentation timed out',
+          })
+        }
       })
     }
 

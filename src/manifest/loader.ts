@@ -1,5 +1,5 @@
 import { isChildContractVersion, type ManifestErrorCode, type PlatformKey, type PlatformManifest } from './types'
-import {runtimeChildBindings} from '../runtimeConfig'
+import {alignSameParentDomainUrl, runtimeChildBindings} from '../runtimeConfig'
 
 export const PORTAL_HOST_VERSION = '0.0.2'
 
@@ -209,26 +209,41 @@ export const loadManifest = async (
   if (runtimeManifest !== undefined) {
     signal.throwIfAborted()
     let source: unknown = runtimeManifest
-    if (typeof runtimeManifest === 'object' && runtimeManifest !== null && !Array.isArray(runtimeManifest)
-      && (platformKey === 'tianquan' || platformKey === 'yaoguang' || platformKey === 'tianji' || platformKey === 'tianxuan')
-      && !(platformKey in (runtimeManifest as Record<string, unknown>))) {
-      const origin = typeof window !== 'undefined' && window.location?.origin?.startsWith('http') ? window.location.origin : ''
-      if (origin) {
-        source = {
-          ...(runtimeManifest as Record<string, unknown>),
-          [platformKey]: {
-            key: platformKey,
-            displayName: platformKey,
-            version: '0.0.1',
-            contractVersion: 'workbench-1',
-            compatibleHostRange: '>=0.0.1 <0.1.0',
-            requiredCapabilities: [],
-            resource: `${origin}/${platformKey}/api`,
-            url: `${origin}/${platformKey}/`,
-            standaloneUrl: `${origin}/${platformKey}/`,
-          },
+    const origin = typeof window !== 'undefined' && window.location?.origin?.startsWith('https://')
+      ? window.location.origin
+      : ''
+    if (origin && typeof runtimeManifest === 'object' && runtimeManifest !== null && !Array.isArray(runtimeManifest)) {
+      const aligned: Record<string, unknown> = { ...(runtimeManifest as Record<string, unknown>) }
+      for (const [key, rawEntry] of Object.entries(aligned)) {
+        if (rawEntry && typeof rawEntry === 'object' && !Array.isArray(rawEntry)) {
+          const entry = rawEntry as Record<string, unknown>
+          aligned[key] = {
+            ...entry,
+            ...(typeof entry.resource === 'string' ? { resource: alignSameParentDomainUrl(entry.resource, origin) } : {}),
+            ...(typeof entry.url === 'string' ? { url: alignSameParentDomainUrl(entry.url, origin) } : {}),
+            ...(typeof entry.standaloneUrl === 'string' ? { standaloneUrl: alignSameParentDomainUrl(entry.standaloneUrl, origin) } : {}),
+            ...(typeof entry.summaryUrl === 'string' ? { summaryUrl: alignSameParentDomainUrl(entry.summaryUrl, origin) } : {}),
+          }
         }
       }
+      if (
+        (platformKey === 'tianquan' || platformKey === 'tianshu' || platformKey === 'yuheng'
+          || platformKey === 'yaoguang' || platformKey === 'tianji' || platformKey === 'tianxuan')
+        && !(platformKey in aligned)
+      ) {
+        aligned[platformKey] = {
+          key: platformKey,
+          displayName: platformKey,
+          version: '0.0.1',
+          contractVersion: 'workbench-1',
+          compatibleHostRange: '>=0.0.1 <0.1.0',
+          requiredCapabilities: [],
+          resource: `${origin}/${platformKey}/api`,
+          url: `${origin}/${platformKey}/`,
+          standaloneUrl: `${origin}/${platformKey}/`,
+        }
+      }
+      source = aligned
     }
     const parsed = readManifest(source, platformKey)
     if (!satisfiesRange(hostVersion, parsed.compatibleHostRange)) {

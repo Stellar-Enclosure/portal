@@ -45,7 +45,7 @@ const MountFailure = ({ message, standaloneUrl, retryLabel, standaloneLabel = '�
   <Alert
     type="error"
     showIcon
-    message={message}
+    title={message}
     description={(
       <Space wrap>
         <Button type="primary" size="small" onClick={onRetry}>{retryLabel}</Button>
@@ -169,7 +169,15 @@ export const AuthorizedChild = ({
       <div className="portal-child-stage" style={active ? undefined : { display: 'none' }}>
         {isFailure && (
           <MountFailure
-            message={lifecycle.status === 'CRASHED' ? (isEn ? 'Application runtime error' : '子应用运行异常') : (isEn ? 'Failed to load application' : '子应用加载失败')}
+            message={
+              lifecycle.status === 'CRASHED'
+                ? (isEn ? 'Application runtime error' : '子应用运行异常')
+                : lifecycle.errorCode === 'CHILD_CATALOG_DENIED'
+                  ? (isEn ? 'Application session unavailable or access denied' : '子应用会话尚未就绪或访问受限，可重新挂载')
+                  : lifecycle.errorCode === 'CHILD_CATALOG_FAILED'
+                    ? (isEn ? 'Failed to initialize application session' : '子应用会话初始化失败，可重新挂载')
+                    : (isEn ? 'Failed to load application' : '子应用加载失败')
+            }
             standaloneUrl={manifestQuery.data.standaloneUrl}
             retryLabel={isEn ? 'Remount' : '重新挂载'}
             standaloneLabel={isEn ? 'Open Standalone' : '独立打开'}

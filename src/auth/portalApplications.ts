@@ -62,9 +62,11 @@ function usePortalApplicationsQuery() {
   })
   const expiresAt = query.data?.expiresAt
   const refetchRef = useRef(query.refetch)
-  refetchRef.current = query.refetch
   const fetchingRef = useRef(query.isFetching)
-  fetchingRef.current = query.isFetching
+  useEffect(() => {
+    refetchRef.current = query.refetch
+    fetchingRef.current = query.isFetching
+  })
   useEffect(() => {
     if (session.pending || expiresAt === undefined) return
     const triggerSilentRefresh = () => {

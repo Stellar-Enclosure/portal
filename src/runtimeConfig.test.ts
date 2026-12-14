@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs'
 import {afterEach, describe, expect, it} from 'vitest'
-import {runtimeOAuthConfig, runtimeChildBindings} from './runtimeConfig'
+import {alignSameParentDomainUrl, runtimeOAuthConfig, runtimeChildBindings} from './runtimeConfig'
 
 afterEach(() => { delete window.__STELLAR_CONFIG__ })
 
@@ -38,8 +38,23 @@ describe('deployment OAuth configuration', () => {
 
   it('loads the runtime script before the application module', () => {
     const html = readFileSync('index.html', 'utf8')
-    const runtime = html.indexOf('<script src="/config.js"></script>')
+    const runtime = html.search(/<script src="(?:%BASE_URL%|\/)config\.js"[^>]*><\/script>/)
     expect(runtime).toBeGreaterThan(-1)
     expect(runtime).toBeLessThan(html.indexOf('<script type="module"'))
+  })
+
+  it('aligns sibling tenant-subdomain child URLs to the active HTTPS tenant origin', () => {
+    expect(
+      alignSameParentDomainUrl(
+        'https://control.stellar.k8s.internal.egon.top/yuheng/',
+        'https://test1.stellar.k8s.internal.egon.top',
+      ),
+    ).toBe('https://test1.stellar.k8s.internal.egon.top/yuheng/')
+    expect(
+      alignSameParentDomainUrl(
+        'https://untrusted.other.domain.invalid/yuheng/',
+        'https://test1.stellar.k8s.internal.egon.top',
+      ),
+    ).toBe('https://untrusted.other.domain.invalid/yuheng/')
   })
 })

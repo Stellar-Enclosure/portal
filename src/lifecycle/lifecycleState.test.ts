@@ -53,4 +53,22 @@ describe('reduceLifecycle', () => {
       errorMessage: 'unsupported',
     })
   })
+
+  it('surfaces denied or failed catalog updates as recoverable mount failures and recovers on ready', () => {
+    let state = reduceLifecycle(initialLifecycleState('yuheng'), { type: 'LOAD' })
+    state = reduceLifecycle(state, { type: 'ATTACHED' })
+    state = reduceLifecycle(state, { type: 'CATALOG_UPDATE', status: 'denied', revision: 1 })
+    expect(state).toMatchObject({
+      status: 'MOUNT_FAILED',
+      errorCode: 'CHILD_CATALOG_DENIED',
+    })
+
+    state = reduceLifecycle(state, { type: 'CATALOG_UPDATE', status: 'ready', revision: 2 })
+    expect(state).toMatchObject({
+      status: 'READY',
+      catalogStatus: 'ready',
+      catalogRevision: 2,
+      errorCode: undefined,
+    })
+  })
 })

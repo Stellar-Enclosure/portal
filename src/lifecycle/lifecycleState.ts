@@ -79,15 +79,23 @@ export const reduceLifecycle = (
         portAttached: true,
       }
     case 'CATALOG_UPDATE':
-      if (state.status === 'UNMOUNTING' || state.status === 'MOUNT_FAILED' || state.status === 'CRASHED') {
+      if (state.status === 'UNMOUNTING' || state.status === 'CRASHED') {
         return state
       }
       return {
-        ...state,
-        status: event.status === 'ready' ? 'READY' : event.status === 'failed' ? 'MOUNT_FAILED' : 'AUTHORIZING',
+        ...(event.status === 'ready' ? clearFailure(state) : state),
+        status: event.status === 'ready'
+          ? 'READY'
+          : (event.status === 'failed' || event.status === 'denied')
+            ? 'MOUNT_FAILED'
+            : 'AUTHORIZING',
         catalogStatus: event.status,
         catalogRevision: event.revision,
-        ...(event.status === 'failed' ? { errorCode: 'CHILD_CATALOG_FAILED', errorMessage: 'Child catalog failed' } : {}),
+        ...(event.status === 'failed'
+          ? { errorCode: 'CHILD_CATALOG_FAILED', errorMessage: 'Child catalog failed' }
+          : event.status === 'denied'
+            ? { errorCode: 'CHILD_CATALOG_DENIED', errorMessage: 'Child access denied' }
+            : {}),
       }
     case 'SUSPEND':
       if (state.status === 'READY' || state.status === 'MOUNTED' || state.status === 'AUTHORIZING') {
