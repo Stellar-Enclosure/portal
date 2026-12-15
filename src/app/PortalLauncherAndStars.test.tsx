@@ -197,6 +197,7 @@ describe('Portal Dual-Pane App Launcher (Hover Open Workbench + Tianxuan/Tianshu
       ],
     })
     const addFavSpy = vi.spyOn(portalAuth, 'addFavorite').mockResolvedValue([])
+    const recordRecentSpy = vi.spyOn(portalAuth, 'recordRecent').mockResolvedValue([])
 
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
@@ -257,6 +258,34 @@ describe('Portal Dual-Pane App Launcher (Hover Open Workbench + Tianxuan/Tianshu
     fireEvent.click(screen.getByRole('button', { name: 'Open Workbench: Tianxuan · Cloud-Native Ops & Governance' }))
     await waitFor(() => {
       expect(screen.getByTestId('current-path')).toHaveTextContent('/xingyuan/tianxuan/workbench')
+    })
+
+    // Workbench tab displays concise brand name ("Tianxuan" / "天璇") instead of description, records recent visit, and supports starring
+    expect(await screen.findByRole('tab', { name: 'Tianxuan' })).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => {
+      expect(recordRecentSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pageUrl: '/xingyuan/tianxuan/workbench',
+          appCode: 'tianxuan',
+          pageCode: 'tianxuan.workbench',
+        }),
+      )
+    })
+
+    await act(async () => {
+      await tianshuLocale.select('zh-CN')
+    })
+    expect(await screen.findByRole('tab', { name: '天璇' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '收藏 天璇' }))
+    await waitFor(() => {
+      expect(addFavSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pageUrl: '/xingyuan/tianxuan/workbench',
+          appCode: 'tianxuan',
+          pageCode: 'tianxuan.workbench',
+          pageTitle: '天璇',
+        }),
+      )
     })
   })
 })

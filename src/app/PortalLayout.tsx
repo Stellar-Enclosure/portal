@@ -29,6 +29,7 @@ import {
 import { hasPortalPagePermission } from '../auth/portalPermissions'
 import { usePortalProfile } from '../auth/portalProfile'
 import {
+  appBrandName,
   appDescription,
   appDisplayName,
   appShortTitle,
@@ -83,6 +84,12 @@ const buildAppSidebarItems = (
     }
   }
   const items: NonNullable<MenuProps['items']> = []
+  for (const page of ungrouped) {
+    items.push({
+      key: `/xingyuan/${platformKey}${page.pattern}`,
+      label: localizePageTitle(page.pageId, page.label, isEn),
+    })
+  }
   for (const [groupKey, group] of groups.entries()) {
     items.push({
       key: `group:${groupKey}`,
@@ -91,12 +98,6 @@ const buildAppSidebarItems = (
         key: `/xingyuan/${platformKey}${page.pattern}`,
         label: localizePageTitle(page.pageId, page.label, isEn),
       })),
-    })
-  }
-  for (const page of ungrouped) {
-    items.push({
-      key: `/xingyuan/${platformKey}${page.pattern}`,
-      label: localizePageTitle(page.pageId, page.label, isEn),
     })
   }
   return items
@@ -399,11 +400,25 @@ function PortalShellInner({ children }: PropsWithChildren) {
     [visibleFavorites],
   )
 
-  // Auto-record recent page visits whenever user navigates to a business sub-page
+  // Auto-record recent page/workbench visits whenever user navigates to a workbench or business sub-page
   const { mutate: recordRecentMutate } = recordRecentMut
   useEffect(() => {
     if (!user || session.pending) return
     const loc = workbench.resolvedLocation
+    if (loc.kind === 'app-workbench') {
+      const plainUrl = `/xingyuan/${loc.platformKey}/workbench`
+      const dedupeKey = `${session.sessionKey}|${plainUrl}`
+      if (lastRecordedRecentRef.current === dedupeKey) return
+      lastRecordedRecentRef.current = dedupeKey
+      recordRecentMutate({
+        pageUrl: plainUrl,
+        appCode: loc.platformKey,
+        pageCode: `${loc.platformKey}.workbench`,
+        pageTitle: appBrandName(loc.platformKey, defaultAppTitle(loc.platformKey), isEn),
+        groupLabel: isEn ? 'App Workbench' : '应用工作台',
+      })
+      return
+    }
     if (loc.kind !== 'app-page') return
     if (loc.target.path.split('/').some((seg) => seg.startsWith(':'))) return
     const plainUrl = `/xingyuan/${loc.platformKey}${loc.target.path}`
@@ -431,6 +446,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
     workbench.state.tabs,
     pageMetaByUrl,
     recordRecentMutate,
+    isEn,
   ])
 
   const handleToggleStar = useCallback(
@@ -445,6 +461,16 @@ function PortalShellInner({ children }: PropsWithChildren) {
 
   const handleToggleStarTab = useCallback(
     (tab: WorkbenchTab) => {
+      if (tab.isWorkbench && isPlatformKey(tab.appId)) {
+        handleToggleStar({
+          pageUrl: `/xingyuan/${tab.appId}/workbench`,
+          appCode: tab.appId,
+          pageCode: `${tab.appId}.workbench`,
+          pageTitle: appBrandName(tab.appId, tab.title, isEn),
+          groupLabel: isEn ? 'App Workbench' : '应用工作台',
+        })
+        return
+      }
       const plainUrl = tab.canonicalUrl.split('?')[0] ?? tab.canonicalUrl
       const meta = pageMetaByUrl.get(plainUrl)
       handleToggleStar({
@@ -455,7 +481,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
         groupLabel: meta?.groupLabel || (isPlatformKey(tab.appId) ? defaultAppTitle(tab.appId) : ''),
       })
     },
-    [pageMetaByUrl, handleToggleStar],
+    [pageMetaByUrl, handleToggleStar, isEn],
   )
 
   const platformsByBiz = useMemo(() => {
@@ -527,7 +553,10 @@ function PortalShellInner({ children }: PropsWithChildren) {
   const activeWorkbenchKey =
     resolvedKind === 'app-workbench' ? workbench.resolvedLocation.platformKey : undefined
   const showAppSidebar = resolvedKind === 'app-workbench' && activeWorkbenchKey !== undefined
-  const isChildBusinessPage = resolvedKind === 'app-page' || (location.pathname.startsWith('/xingyuan/') && !activeWorkbenchKey)
+  const isChildBusinessPage =
+    resolvedKind === 'app-page' ||
+    activeWorkbenchKey === 'tianxuan' ||
+    (location.pathname.startsWith('/xingyuan/') && !activeWorkbenchKey)
 
   const activeCatalog = activeWorkbenchKey && applications.data?.includes(activeWorkbenchKey)
     ? workbench.catalogs[activeWorkbenchKey] : undefined
@@ -661,7 +690,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
               <div className="portal-app-sider-header">
                 {!(isNarrow || siderCollapsed) && (
                   <Typography.Text strong style={{ flex: 1, minWidth: 0, lineHeight: 1.35 }}>
-                    {appShortTitle(activeWorkbenchKey, defaultAppTitle(activeWorkbenchKey), isEn)}
+                    {appBrandName(activeWorkbenchKey, defaultAppTitle(activeWorkbenchKey), isEn)}
                   </Typography.Text>
                 )}
                 {!isNarrow && (
@@ -684,9 +713,14 @@ function PortalShellInner({ children }: PropsWithChildren) {
                       : `${defaultAppTitle(activeWorkbenchKey)} 导航`
                   }
                   items={appSidebarItems}
+                  selectedKeys={activeWorkbenchKey === 'tianxuan' ? ['/xingyuan/tianxuan/dashboard'] : []}
                   openKeys={openGroups}
                   onOpenChange={(keys) => setOpenGroups(keys as string[])}
                   onClick={({ key }) => {
+                    if (activeWorkbenchKey === 'tianxuan' && key === '/xingyuan/tianxuan/dashboard') {
+                      workbench.openUrl('/xingyuan/tianxuan/workbench')
+                      return
+                    }
                     if (key.startsWith('/xingyuan/')) {
                       workbench.openUrl(key)
                     }
@@ -982,9 +1016,42 @@ function PortalShellInner({ children }: PropsWithChildren) {
                 ) : selectedApp ? (
                   <div className="portal-launcher-sections">
                     <div className="portal-launcher-app-hero">
-                      <Typography.Title level={5} style={{ margin: 0 }}>
-                        {selectedApp.displayTitle}
-                      </Typography.Title>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                        <Typography.Title level={5} style={{ margin: 0 }}>
+                          {selectedApp.displayTitle}
+                        </Typography.Title>
+                        {user && (() => {
+                          const wbUrl = `/xingyuan/${selectedApp.key}/workbench`
+                          const wbStarred = starredUrlSet.has(wbUrl)
+                          const brand = appBrandName(selectedApp.key, selectedApp.appName, isEn)
+                          return (
+                            <Button
+                              size="small"
+                              type={wbStarred ? 'primary' : 'default'}
+                              ghost={wbStarred}
+                              icon={wbStarred ? <StarFilled style={{ color: '#f59e0b' }} /> : <StarOutlined />}
+                              aria-label={
+                                wbStarred
+                                  ? (isEn ? `Unstar Workbench ${brand}` : `取消收藏工作台 ${brand}`)
+                                  : (isEn ? `Star Workbench ${brand}` : `收藏工作台 ${brand}`)
+                              }
+                              onClick={() =>
+                                handleToggleStar({
+                                  pageUrl: wbUrl,
+                                  appCode: selectedApp.key,
+                                  pageCode: `${selectedApp.key}.workbench`,
+                                  pageTitle: brand,
+                                  groupLabel: isEn ? 'App Workbench' : '应用工作台',
+                                })
+                              }
+                            >
+                              {wbStarred
+                                ? (isEn ? 'Workbench Starred' : '已收藏工作台')
+                                : (isEn ? 'Star Workbench' : '收藏工作台')}
+                            </Button>
+                          )
+                        })()}
+                      </div>
                       {selectedApp.description && (
                         <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                           {selectedApp.description}

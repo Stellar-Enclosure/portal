@@ -150,6 +150,16 @@ function hashCode(str: string): number {
 function resolveTileVisual(fav: WorkspaceFavoriteItem): { bg: string; icon: ReactNode } {
   const url = fav.pageUrl.toLowerCase()
   const bg = TILE_PALETTE[hashCode(fav.pageUrl) % TILE_PALETTE.length]
+  if (url.endsWith('/workbench')) {
+    if (url.includes('/tianquan/')) return { bg, icon: <SafetyCertificateOutlined /> }
+    if (url.includes('/tianxuan/')) return { bg, icon: <ControlOutlined /> }
+    if (url.includes('/tianshu/')) return { bg, icon: <SettingOutlined /> }
+    if (url.includes('/yuheng/')) return { bg, icon: <ApiOutlined /> }
+    if (url.includes('/yaoguang/')) return { bg, icon: <BookOutlined /> }
+    if (url.includes('/tianji/')) return { bg, icon: <DeploymentUnitOutlined /> }
+    return { bg, icon: <AppstoreOutlined /> }
+  }
+  if (url.includes('/tianxuan/ops/')) return { bg, icon: <ControlOutlined /> }
   if (url.includes('announcement')) return { bg, icon: <NotificationOutlined /> }
   if (url.includes('staff') || url.includes('user')) return { bg, icon: <TeamOutlined /> }
   if (url.includes('org') || url.includes('dept') || url.includes('tenant') || url.includes('region')) {

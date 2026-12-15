@@ -19,7 +19,7 @@ import type {
   WorkbenchPort,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { usePortalSession } from '../../auth/portalAuth'
-import { appShortTitle, localizePageTitle, usePortalLocale } from '../../i18n/portalMessages'
+import { appBrandName, localizePageTitle, usePortalLocale } from '../../i18n/portalMessages'
 import { isPlatformKey, type PlatformKey } from '../../manifest/types'
 import {
   initialWorkbenchNavigationState,
@@ -338,7 +338,7 @@ export function WorkbenchTabs({
       return isEn ? 'My Profile' : tab.title
     }
     if (tab.isWorkbench && isPlatformKey(tab.appId)) {
-      return appShortTitle(tab.appId, tab.title, isEn)
+      return appBrandName(tab.appId, tab.title, isEn)
     }
     return localizePageTitle(tab.pageId, tab.title, isEn)
   }
@@ -392,7 +392,7 @@ export function WorkbenchTabs({
         {tabs.map((tab) => {
           const isActive = tab.tabKey === activeTabKey
           const plainUrl = tab.canonicalUrl.split('?')[0] ?? tab.canonicalUrl
-          const canStar = Boolean(onToggleStarTab && !tab.isWorkbench && plainUrl.startsWith('/xingyuan/'))
+          const canStar = Boolean(onToggleStarTab && plainUrl.startsWith('/xingyuan/'))
           const isStarred = canStar && Boolean(starredUrls?.has(plainUrl))
           const displayTitle = resolveTabDisplayTitle(tab)
           return (

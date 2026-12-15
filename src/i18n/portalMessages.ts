@@ -27,8 +27,22 @@ export function bizDisplayName(bizCode: string, isEn: boolean): string {
   return bizCode
 }
 
-const APP_DISPLAY_NAMES: Record<string, { zh: string; en: string; shortZh: string; shortEn: string; descZh: string; descEn: string }> = {
+const APP_DISPLAY_NAMES: Record<
+  string,
+  {
+    brandZh: string
+    brandEn: string
+    zh: string
+    en: string
+    shortZh: string
+    shortEn: string
+    descZh: string
+    descEn: string
+  }
+> = {
   tianquan: {
+    brandZh: '天权',
+    brandEn: 'Tianquan',
     zh: '天权 · 身份与权限治理',
     en: 'Tianquan · Identity & IAM',
     shortZh: '身份与权限治理',
@@ -37,6 +51,8 @@ const APP_DISPLAY_NAMES: Record<string, { zh: string; en: string; shortZh: strin
     descEn: 'Unified identity authentication, multi-organization & staff directory, OAuth2/OIDC credentials, and RBAC3 fine-grained authorization center.',
   },
   tianshu: {
+    brandZh: '天枢',
+    brandEn: 'Tianshu',
     zh: '天枢 · 元数据与智能体配置',
     en: 'Tianshu · Metadata & Agent Config',
     shortZh: '元数据与智能体配置',
@@ -45,6 +61,8 @@ const APP_DISPLAY_NAMES: Record<string, { zh: string; en: string; shortZh: strin
     descEn: 'System business domain & namespace metadata, enterprise modeling master data, AI prompts/skills, and Super Intelligence (SI/Agent) configuration center.',
   },
   yuheng: {
+    brandZh: '玉衡',
+    brandEn: 'Yuheng',
     zh: '玉衡 · API 网关与模型接入',
     en: 'Yuheng · API & Model Gateway',
     shortZh: 'API 网关',
@@ -53,6 +71,8 @@ const APP_DISPLAY_NAMES: Record<string, { zh: string; en: string; shortZh: strin
     descEn: 'Multi-tenant gateway routing governance, OpenAPI catalog synchronization, MCP control plane, and multi-provider LLM proxy gateway.',
   },
   yaoguang: {
+    brandZh: '瑶光',
+    brandEn: 'Yaoguang',
     zh: '瑶光 · 知识库与 Wiki',
     en: 'Yaoguang · Knowledge & Wiki',
     shortZh: '知识库与 Wiki',
@@ -61,6 +81,8 @@ const APP_DISPLAY_NAMES: Record<string, { zh: string; en: string; shortZh: strin
     descEn: 'Enterprise permission-aware knowledge bases, taxonomy dictionaries, hybrid RAG Q&A assistant, and collaborative Wiki publishing center.',
   },
   tianji: {
+    brandZh: '天机',
+    brandEn: 'Tianji',
     zh: '天机 · 流程与智能体编排',
     en: 'Tianji · Process & Agent Orchestration',
     shortZh: '流程编排',
@@ -69,14 +91,18 @@ const APP_DISPLAY_NAMES: Record<string, { zh: string; en: string; shortZh: strin
     descEn: 'BPMN/DMN/CMMN workflow modeling & release, runtime instance monitoring, worker diagnostics, and intelligent agent session orchestration.',
   },
   tianxuan: {
+    brandZh: '天璇',
+    brandEn: 'Tianxuan',
     zh: '天璇 · 云原生运维与运行治理',
     en: 'Tianxuan · Cloud-Native Ops & Governance',
     shortZh: '云原生运维与运行治理',
     shortEn: 'Cloud-Native Ops & Governance',
-    descZh: 'Kubernetes 工作负载/服务发现/容器日志运行控制台、动态配置发布与动态线程池（DTP）实时治理中心',
-    descEn: 'Kubernetes workloads, service discovery & pod logs runtime console, dynamic configuration publishing, and Dynamic Thread Pool (DTP) governance center.',
+    descZh: 'Kubernetes 工作负载/服务发现/容器日志运行控制台、基础设施运维面板汇总、动态配置发布与动态线程池（DTP）实时治理中心',
+    descEn: 'Kubernetes workloads, service discovery & pod logs runtime console, infrastructure ops consoles hub, dynamic configuration publishing, and Dynamic Thread Pool (DTP) governance center.',
   },
   'tianquan-shoubing': {
+    brandZh: '身份与安全',
+    brandEn: 'Identity & Security',
     zh: '身份与安全',
     en: 'Identity & Security',
     shortZh: '身份与安全',
@@ -85,6 +111,8 @@ const APP_DISPLAY_NAMES: Record<string, { zh: string; en: string; shortZh: strin
     descEn: 'OAuth2/OIDC unified identity and session security center.',
   },
   'tianquan-jianshen': {
+    brandZh: '权限治理',
+    brandEn: 'Permission Governance',
     zh: '权限治理',
     en: 'Permission Governance',
     shortZh: '权限治理',
@@ -92,6 +120,12 @@ const APP_DISPLAY_NAMES: Record<string, { zh: string; en: string; shortZh: strin
     descZh: 'RBAC3 角色继承与资源授权中心',
     descEn: 'RBAC3 role inheritance and resource authorization center.',
   },
+}
+
+export function appBrandName(appCode: string, fallbackName: string, isEn: boolean): string {
+  const hit = APP_DISPLAY_NAMES[appCode]
+  if (hit) return isEn ? hit.brandEn : hit.brandZh
+  return fallbackName || appCode
 }
 
 export function appDisplayName(appCode: string, fallbackName: string, isEn: boolean): string {
@@ -120,6 +154,7 @@ const GROUP_LABELS: Record<string, { zh: string; en: string }> = {
   '身份与安全': { zh: '身份与安全', en: 'Identity & Security' },
   '企业公告': { zh: '企业公告', en: 'Announcements' },
   '门户工作台': { zh: '门户工作台', en: 'Portal Workbench' },
+  '应用工作台': { zh: '应用工作台', en: 'App Workbench' },
   // Tianshu
   '元数据': { zh: '系统元数据', en: 'System Metadata' },
   '系统元数据': { zh: '系统元数据', en: 'System Metadata' },
@@ -131,11 +166,16 @@ const GROUP_LABELS: Record<string, { zh: string; en: string }> = {
   '配置管理': { zh: '配置管理', en: 'Configuration' },
   // Tianxuan
   '运行概览': { zh: '运行概览', en: 'Runtime Overview' },
+  '运行总览': { zh: '运行总览', en: 'Runtime Overview' },
   '运行治理': { zh: '运行治理', en: 'Runtime Governance' },
+  '运维面板汇总': { zh: '运维面板汇总', en: 'Ops Consoles Hub' },
   '动态线程池': { zh: '动态线程池 (DTP)', en: 'Dynamic Thread Pools (DTP)' },
   '动态线程池 (DTP)': { zh: '动态线程池 (DTP)', en: 'Dynamic Thread Pools (DTP)' },
+  '线程池治理': { zh: '线程池治理', en: 'Dynamic Thread Pools' },
   'Kubernetes 运行控制台': { zh: 'Kubernetes 运行控制台', en: 'Kubernetes Runtime Console' },
+  'K8s 云原生面板': { zh: 'K8s 云原生面板', en: 'Kubernetes Runtime Console' },
   '动态配置与实例治理': { zh: '动态配置与实例治理', en: 'Dynamic Config & Instances' },
+  '动态配置与运行': { zh: '动态配置与运行', en: 'Dynamic Config & Instances' },
   // Yuheng
   '网关治理': { zh: '网关治理', en: 'Gateway Governance' },
   'MCP': { zh: 'MCP 控制面', en: 'MCP Control Plane' },
@@ -159,6 +199,15 @@ export function localizeGroupLabel(rawGroup: string | undefined, isEn: boolean):
 }
 
 const PAGE_TITLES_BY_CODE: Record<string, { zh: string; en: string }> = {
+  // App Workbenches
+  'tianquan.workbench': { zh: '天权', en: 'Tianquan' },
+  'tianshu.workbench': { zh: '天枢', en: 'Tianshu' },
+  'yuheng.workbench': { zh: '玉衡', en: 'Yuheng' },
+  'yaoguang.workbench': { zh: '瑶光', en: 'Yaoguang' },
+  'tianji.workbench': { zh: '天机', en: 'Tianji' },
+  'tianxuan.workbench': { zh: '天璇', en: 'Tianxuan' },
+  'tianquan-shoubing.workbench': { zh: '身份与安全', en: 'Identity & Security' },
+  'tianquan-jianshen.workbench': { zh: '权限治理', en: 'Permission Governance' },
   // Tianquan
   'tianquan.page.tenants': { zh: '租户管理', en: 'Tenants' },
   'tianquan.page.regions': { zh: '监管区划', en: 'Regulatory Regions' },
@@ -228,6 +277,20 @@ const PAGE_TITLES_BY_CODE: Record<string, { zh: string; en: string }> = {
   'tianxuan.config.cache': { zh: '缓存一致性巡检', en: 'Cache Consistency Check' },
   'tianxuan.page.config.oplogs': { zh: '配置操作审计', en: 'Config Operation Audit' },
   'tianxuan.config.oplogs': { zh: '配置操作审计', en: 'Config Operation Audit' },
+  'tianxuan.page.ops.pve': { zh: 'PVE 虚拟化控制台', en: 'Proxmox VE Console' },
+  'tianxuan.page.ops.ceph': { zh: 'Ceph 存储控制台', en: 'Ceph Storage Dashboard' },
+  'tianxuan.page.ops.rancher': { zh: 'Rancher 集群管理', en: 'Rancher Cluster Manager' },
+  'tianxuan.page.ops.headlamp': { zh: 'Headlamp K8s 面板', en: 'Headlamp K8s Console' },
+  'tianxuan.page.ops.hubble': { zh: 'Hubble 网络观测', en: 'Cilium Hubble UI' },
+  'tianxuan.page.ops.grafana': { zh: 'Grafana 可观测大盘', en: 'Grafana Dashboards' },
+  'tianxuan.page.ops.prometheus': { zh: 'Prometheus 指标查询', en: 'Prometheus Metrics' },
+  'tianxuan.page.ops.alertmanager': { zh: 'Alertmanager 告警', en: 'Alertmanager Console' },
+  'tianxuan.page.ops.argocd': { zh: 'Argo CD 持续交付', en: 'Argo CD GitOps' },
+  'tianxuan.page.ops.gitlab': { zh: 'GitLab 代码与 CI', en: 'GitLab & CI/CD' },
+  'tianxuan.page.ops.harbor': { zh: 'Harbor 镜像仓库', en: 'Harbor Registry' },
+  'tianxuan.page.ops.nexus': { zh: 'Nexus 制品仓库', en: 'Nexus Repository' },
+  'tianxuan.page.ops.rabbitmq': { zh: 'RabbitMQ 消息队列', en: 'RabbitMQ Management' },
+  'tianxuan.page.ops.redis': { zh: 'Redis Insight 面板', en: 'Redis Insight' },
   // Yuheng
   'yuheng.page.dashboard': { zh: '网关总览', en: 'Gateway Overview' },
   'yuheng.page.yuheng.groups': { zh: '网关组管理', en: 'Gateway Groups' },

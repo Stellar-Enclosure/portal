@@ -1,4 +1,5 @@
 import type { AppPageDescriptor, RouteTarget } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import { appBrandName } from '../../i18n/portalMessages'
 import type { PlatformKey } from '../../manifest/types'
 import { defaultAppTitle, resolveWorkbenchUrl, type ResolvedWorkbenchLocation } from './workbenchRoutes'
 
@@ -57,7 +58,7 @@ const suspendNonActiveTabs = (tabs: readonly WorkbenchTab[], nextActiveKey?: str
 
 const titleForLocation = (location: Extract<ResolvedWorkbenchLocation, { kind: 'app-workbench' | 'app-page' }>): string => {
   if (location.kind === 'app-workbench') {
-    return `${defaultAppTitle(location.platformKey)} · 工作台`
+    return appBrandName(location.platformKey, defaultAppTitle(location.platformKey), false)
   }
   return location.descriptor?.label ?? defaultAppTitle(location.platformKey)
 }
