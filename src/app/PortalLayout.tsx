@@ -556,6 +556,9 @@ function PortalShellInner({ children }: PropsWithChildren) {
   const isChildBusinessPage =
     resolvedKind === 'app-page' ||
     activeWorkbenchKey === 'tianxuan' ||
+    activeWorkbenchKey === 'zongren' ||
+    activeWorkbenchKey === 'bodu' ||
+    activeWorkbenchKey === 'liesi' ||
     (location.pathname.startsWith('/xingyuan/') && !activeWorkbenchKey)
 
   const activeCatalog = activeWorkbenchKey && applications.data?.includes(activeWorkbenchKey)
@@ -713,12 +716,25 @@ function PortalShellInner({ children }: PropsWithChildren) {
                       : `${defaultAppTitle(activeWorkbenchKey)} 导航`
                   }
                   items={appSidebarItems}
-                  selectedKeys={activeWorkbenchKey === 'tianxuan' ? ['/xingyuan/tianxuan/dashboard'] : []}
+                  selectedKeys={
+                    activeWorkbenchKey === 'tianxuan'
+                      ? ['/xingyuan/tianxuan/dashboard']
+                      : activeWorkbenchKey === 'zongren' || activeWorkbenchKey === 'bodu' || activeWorkbenchKey === 'liesi'
+                        ? [`/xingyuan/${activeWorkbenchKey}/overview`]
+                        : []
+                  }
                   openKeys={openGroups}
                   onOpenChange={(keys) => setOpenGroups(keys as string[])}
                   onClick={({ key }) => {
                     if (activeWorkbenchKey === 'tianxuan' && key === '/xingyuan/tianxuan/dashboard') {
                       workbench.openUrl('/xingyuan/tianxuan/workbench')
+                      return
+                    }
+                    if (
+                      (activeWorkbenchKey === 'zongren' || activeWorkbenchKey === 'bodu' || activeWorkbenchKey === 'liesi') &&
+                      key === `/xingyuan/${activeWorkbenchKey}/overview`
+                    ) {
+                      workbench.openUrl(`/xingyuan/${activeWorkbenchKey}/workbench`)
                       return
                     }
                     if (key.startsWith('/xingyuan/')) {

@@ -56,6 +56,9 @@ const APP_DEFAULT_TITLES: Record<PlatformKey, string> = {
   yaoguang: '知识库与 Wiki',
   tianji: '流程编排',
   tianxuan: '云原生运维与运行治理',
+  zongren: 'C 端用户与认证中心',
+  bodu: '会员与权益配额中心',
+  liesi: '活动与营销中心',
 }
 
 export function defaultAppTitle(platformKey: PlatformKey): string {

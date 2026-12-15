@@ -120,7 +120,12 @@ const RequirePortalSession = ({children}: PropsWithChildren) => {
   return <PortalLoginPage />
 }
 
-const LIVE_WORKBENCH_HOME_APPS: ReadonlySet<PlatformKey> = new Set(['tianxuan'])
+const LIVE_WORKBENCH_HOME_APPS: ReadonlySet<PlatformKey> = new Set([
+  'tianxuan',
+  'zongren',
+  'bodu',
+  'liesi',
+])
 
 const AppWorkbenchOverview = ({ platformKey }: { readonly platformKey: PlatformKey }) => {
   const workbench = useOptionalWorkbenchNavigation()

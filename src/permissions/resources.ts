@@ -184,6 +184,42 @@ export const resources = defineResources([
       "pageCode": "portal.web.permissions",
       "labelKey": "portal.menu.tianxuan"
     }
+  },
+  {
+    "key": "portal.menu.zongren",
+    "type": "MENU",
+    "target": {
+      "route": "/xingyuan/zongren/workbench"
+    },
+    "access": "PUBLIC",
+    "i18n": {
+      "pageCode": "portal.web.permissions",
+      "labelKey": "portal.menu.zongren"
+    }
+  },
+  {
+    "key": "portal.menu.bodu",
+    "type": "MENU",
+    "target": {
+      "route": "/xingyuan/bodu/workbench"
+    },
+    "access": "PUBLIC",
+    "i18n": {
+      "pageCode": "portal.web.permissions",
+      "labelKey": "portal.menu.bodu"
+    }
+  },
+  {
+    "key": "portal.menu.liesi",
+    "type": "MENU",
+    "target": {
+      "route": "/xingyuan/liesi/workbench"
+    },
+    "access": "PUBLIC",
+    "i18n": {
+      "pageCode": "portal.web.permissions",
+      "labelKey": "portal.menu.liesi"
+    }
   }
 ] as const)
 
@@ -302,6 +338,38 @@ export const messages = defineMessages([
     "defaultLocale": "en-US",
     "defaults": {
       "en-US": "tianji"
+    }
+  },
+  {
+    "pageCode": "portal.web.permissions",
+    "key": "portal.menu.tianxuan",
+    "defaultLocale": "en-US",
+    "defaults": {
+      "en-US": "tianxuan"
+    }
+  },
+  {
+    "pageCode": "portal.web.permissions",
+    "key": "portal.menu.zongren",
+    "defaultLocale": "en-US",
+    "defaults": {
+      "en-US": "zongren"
+    }
+  },
+  {
+    "pageCode": "portal.web.permissions",
+    "key": "portal.menu.bodu",
+    "defaultLocale": "en-US",
+    "defaults": {
+      "en-US": "bodu"
+    }
+  },
+  {
+    "pageCode": "portal.web.permissions",
+    "key": "portal.menu.liesi",
+    "defaultLocale": "en-US",
+    "defaults": {
+      "en-US": "liesi"
     }
   }
 ] as const)

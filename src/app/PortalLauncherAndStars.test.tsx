@@ -288,4 +288,130 @@ describe('Portal Dual-Pane App Launcher (Hover Open Workbench + Tianxuan/Tianshu
       )
     })
   })
+
+  it('renders Tianshi domain (zongren, bodu, liesi) in Application Center with ZH/EN localization and workbench routing', async () => {
+    const tianshiSession: PortalSession = {
+      ...signedSession,
+      me: {
+        ...signedSession.me!,
+        subscribedApps: ['tianquan', 'zongren', 'bodu', 'liesi'],
+        subscribedAppCatalog: [
+          { appCode: 'tianquan', appName: '天权 · 身份与权限治理', bizCode: 'ziwei', defaultPath: '/iam/staffs' },
+          { appCode: 'zongren', appName: '宗人 · C 端用户与认证中心', bizCode: 'tianshi', defaultPath: '/customers' },
+          { appCode: 'bodu', appName: '帛度 · 会员与权益配额中心', bizCode: 'tianshi', defaultPath: '/plans' },
+          { appCode: 'liesi', appName: '列肆 · 活动与营销中心', bizCode: 'tianshi', defaultPath: '/campaigns' },
+        ],
+      },
+    }
+    vi.spyOn(portalAuth, 'getSnapshot').mockReturnValue(tianshiSession)
+    vi.spyOn(portalAuth, 'subscribe').mockReturnValue(() => undefined)
+    vi.spyOn(portalAuth, 'loadProfile').mockResolvedValue({
+      username: 'stellar-tester',
+      displayName: '星垣超管',
+      realName: '星垣超管',
+      mobile: null,
+      email: null,
+      avatarUrl: null,
+      gender: 'UNDISCLOSED',
+      bankCards: [],
+      identityDocs: [],
+    })
+    vi.spyOn(portalAuth, 'loadApplications').mockResolvedValue({
+      tenantId: 'control',
+      subject: '1001',
+      applications: [
+        { applicationCode: 'tianquan' },
+        { applicationCode: 'zongren' },
+        { applicationCode: 'bodu' },
+        { applicationCode: 'liesi' },
+      ],
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+    })
+    vi.spyOn(portalAuth, 'loadWorkspace').mockResolvedValue({
+      apps: [
+        {
+          appCode: 'zongren',
+          appName: '宗人 · C 端用户与认证中心',
+          bizCode: 'tianshi',
+          defaultPath: '/customers',
+          pages: [
+            {
+              pageCode: 'zongren.page.customers',
+              title: 'C 端用户目录',
+              groupLabel: '用户治理',
+              route: '/customers',
+              pageUrl: '/xingyuan/zongren/customers',
+            },
+          ],
+        },
+        {
+          appCode: 'bodu',
+          appName: '帛度 · 会员与权益配额中心',
+          bizCode: 'tianshi',
+          defaultPath: '/plans',
+          pages: [
+            {
+              pageCode: 'bodu.page.plans',
+              title: '会员套餐与权益矩阵',
+              groupLabel: '会员与套餐',
+              route: '/plans',
+              pageUrl: '/xingyuan/bodu/plans',
+            },
+          ],
+        },
+        {
+          appCode: 'liesi',
+          appName: '列肆 · 活动与营销中心',
+          bizCode: 'tianshi',
+          defaultPath: '/campaigns',
+          pages: [
+            {
+              pageCode: 'liesi.page.campaigns',
+              title: '营销活动管理',
+              groupLabel: '营销增长',
+              route: '/campaigns',
+              pageUrl: '/xingyuan/liesi/campaigns',
+            },
+          ],
+        },
+      ],
+      favorites: [],
+      recents: [],
+    })
+    vi.spyOn(portalAuth, 'recordRecent').mockResolvedValue([])
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <AdminThemeProvider>
+          <I18nProvider>
+            <MemoryRouter initialEntries={['/']}>
+              <PortalLayout>
+                <LocationProbe />
+              </PortalLayout>
+            </MemoryRouter>
+          </I18nProvider>
+        </AdminThemeProvider>
+      </QueryClientProvider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '应用目录' }))
+
+    expect(await screen.findByText('天市经营域 (tianshi)')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: /宗人 · C 端用户与认证中心/ }))
+    expect(await screen.findByText('用户治理')).toBeInTheDocument()
+    expect(screen.getByText('C 端用户目录')).toBeInTheDocument()
+
+    await act(async () => {
+      await tianshuLocale.select('en-US')
+    })
+    expect(await screen.findByText('Tianshi Consumer & Growth (tianshi)')).toBeInTheDocument()
+    expect(screen.getByText('Customer Governance')).toBeInTheDocument()
+    expect(screen.getByText('Customer Directory')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Workbench: Zongren · Consumer Identity & Sessions' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('current-path')).toHaveTextContent('/xingyuan/zongren/workbench')
+    })
+  })
 })

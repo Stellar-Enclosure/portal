@@ -9,7 +9,17 @@ declare global {
   }
 }
 
-const ALL_PATH_WORKBENCHES = ['tianquan', 'tianshu', 'yuheng', 'yaoguang', 'tianji', 'tianxuan'] as const
+const ALL_PATH_WORKBENCHES = [
+  'tianquan',
+  'tianshu',
+  'yuheng',
+  'yaoguang',
+  'tianji',
+  'tianxuan',
+  'zongren',
+  'bodu',
+  'liesi',
+] as const
 
 function parentDomainOf(hostname: string): string | null {
   const parts = hostname.toLowerCase().split('.').filter(Boolean)

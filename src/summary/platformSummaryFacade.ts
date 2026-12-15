@@ -11,6 +11,9 @@ const platformLabels: Record<PlatformKey, string> = {
   yaoguang: '知识库与 Wiki',
   tianji: '流程编排',
   tianxuan: '运行治理',
+  zongren: 'C 端用户与认证',
+  bodu: '会员与权益配额',
+  liesi: '活动与营销增长',
 }
 
 export type SummaryCardStatus =

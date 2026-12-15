@@ -7,8 +7,10 @@ import {
   AuditOutlined,
   BookOutlined,
   ControlOutlined,
+  CrownOutlined,
   DeploymentUnitOutlined,
   FileTextOutlined,
+  GiftOutlined,
   KeyOutlined,
   LaptopOutlined,
   NotificationOutlined,
@@ -108,6 +110,33 @@ export const PORTAL_PLATFORM_ITEMS: readonly PortalPlatformItem[] = [
     path: '/xingyuan/tianxuan/dashboard',
     workbenchPath: '/xingyuan/tianxuan/workbench',
   },
+  {
+    resourceKey: 'portal.menu.zongren',
+    key: 'zongren',
+    appName: '宗人',
+    domain: 'tianshi',
+    label: 'C 端用户与认证中心',
+    path: '/xingyuan/zongren/customers',
+    workbenchPath: '/xingyuan/zongren/workbench',
+  },
+  {
+    resourceKey: 'portal.menu.bodu',
+    key: 'bodu',
+    appName: '帛度',
+    domain: 'tianshi',
+    label: '会员与权益配额中心',
+    path: '/xingyuan/bodu/plans',
+    workbenchPath: '/xingyuan/bodu/workbench',
+  },
+  {
+    resourceKey: 'portal.menu.liesi',
+    key: 'liesi',
+    appName: '列肆',
+    domain: 'tianshi',
+    label: '活动与营销中心',
+    path: '/xingyuan/liesi/campaigns',
+    workbenchPath: '/xingyuan/liesi/workbench',
+  },
 ]
 
 export interface PortalHomePageProps {
@@ -157,6 +186,9 @@ function resolveTileVisual(fav: WorkspaceFavoriteItem): { bg: string; icon: Reac
     if (url.includes('/yuheng/')) return { bg, icon: <ApiOutlined /> }
     if (url.includes('/yaoguang/')) return { bg, icon: <BookOutlined /> }
     if (url.includes('/tianji/')) return { bg, icon: <DeploymentUnitOutlined /> }
+    if (url.includes('/zongren/')) return { bg, icon: <TeamOutlined /> }
+    if (url.includes('/bodu/')) return { bg, icon: <CrownOutlined /> }
+    if (url.includes('/liesi/')) return { bg, icon: <GiftOutlined /> }
     return { bg, icon: <AppstoreOutlined /> }
   }
   if (url.includes('/tianxuan/ops/')) return { bg, icon: <ControlOutlined /> }
@@ -173,6 +205,11 @@ function resolveTileVisual(fav: WorkspaceFavoriteItem): { bg: string; icon: Reac
   if (url.includes('knowledge') || url.includes('yaoguang')) return { bg, icon: <BookOutlined /> }
   if (url.includes('process') || url.includes('tianji') || url.includes('run')) return { bg, icon: <DeploymentUnitOutlined /> }
   if (url.includes('tianxuan')) return { bg, icon: <ControlOutlined /> }
+  if (url.includes('zongren') || url.includes('customer')) return { bg, icon: <TeamOutlined /> }
+  if (url.includes('bodu') || url.includes('plan') || url.includes('quota')) return { bg, icon: <CrownOutlined /> }
+  if (url.includes('liesi') || url.includes('campaign') || url.includes('redeem') || url.includes('referral')) {
+    return { bg, icon: <GiftOutlined /> }
+  }
   return { bg, icon: <FileTextOutlined /> }
 }
 

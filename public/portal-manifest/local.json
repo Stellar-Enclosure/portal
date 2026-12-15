@@ -98,5 +98,38 @@
     "compatibleHostRange": ">=0.0.1 <0.1.0",
     "requiredCapabilities": [],
     "resource": "https://resources.example.invalid/tianxuan"
+  },
+  "zongren": {
+    "key": "zongren",
+    "displayName": "zongren",
+    "url": "/zongren/",
+    "standaloneUrl": "/zongren/",
+    "version": "0.0.1",
+    "contractVersion": "workbench-1",
+    "compatibleHostRange": ">=0.0.1 <0.1.0",
+    "requiredCapabilities": [],
+    "resource": "https://resources.example.invalid/zongren"
+  },
+  "bodu": {
+    "key": "bodu",
+    "displayName": "bodu",
+    "url": "/bodu/",
+    "standaloneUrl": "/bodu/",
+    "version": "0.0.1",
+    "contractVersion": "workbench-1",
+    "compatibleHostRange": ">=0.0.1 <0.1.0",
+    "requiredCapabilities": [],
+    "resource": "https://resources.example.invalid/bodu"
+  },
+  "liesi": {
+    "key": "liesi",
+    "displayName": "liesi",
+    "url": "/liesi/",
+    "standaloneUrl": "/liesi/",
+    "version": "0.0.1",
+    "contractVersion": "workbench-1",
+    "compatibleHostRange": ">=0.0.1 <0.1.0",
+    "requiredCapabilities": [],
+    "resource": "https://resources.example.invalid/liesi"
   }
 }

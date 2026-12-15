@@ -23,6 +23,8 @@ export function usePortalLocale() {
 export function bizDisplayName(bizCode: string, isEn: boolean): string {
   const code = (bizCode || 'ziwei').toLowerCase()
   if (code === 'ziwei') return isEn ? 'Ziwei Core Platform (ziwei)' : '紫微核心域 (ziwei)'
+  if (code === 'tianshi') return isEn ? 'Tianshi Consumer & Growth (tianshi)' : '天市经营域 (tianshi)'
+  if (code === 'sixiang') return isEn ? 'Sixiang Industry Suite (sixiang)' : '四象产业域 (sixiang)'
   if (code === 'xingyuan') return isEn ? 'Stellar Governance (xingyuan)' : '星垣治理域 (xingyuan)'
   return bizCode
 }
@@ -99,6 +101,36 @@ const APP_DISPLAY_NAMES: Record<
     shortEn: 'Cloud-Native Ops & Governance',
     descZh: 'Kubernetes 工作负载/服务发现/容器日志运行控制台、基础设施运维面板汇总、动态配置发布与动态线程池（DTP）实时治理中心',
     descEn: 'Kubernetes workloads, service discovery & pod logs runtime console, infrastructure ops consoles hub, dynamic configuration publishing, and Dynamic Thread Pool (DTP) governance center.',
+  },
+  zongren: {
+    brandZh: '宗人',
+    brandEn: 'Zongren',
+    zh: '宗人 · C 端用户与认证中心',
+    en: 'Zongren · Consumer Identity & Sessions',
+    shortZh: 'C 端用户与认证中心',
+    shortEn: 'Consumer Identity & Sessions',
+    descZh: 'C 端消费者无密码邮箱验证码/OAuth2.1 PKCE 注册登录、高校 .edu 学术身份核验、独立客户域 JWT 与多设备在线会话治理中心',
+    descEn: 'Consumer passwordless Email OTP & OAuth2.1 PKCE sign-in, academic .edu identity verification, isolated customer-realm JWTs, and multi-device session governance.',
+  },
+  bodu: {
+    brandZh: '帛度',
+    brandEn: 'Bodu',
+    zh: '帛度 · 会员与权益配额中心',
+    en: 'Bodu · Membership & Entitlements',
+    shortZh: '会员与权益配额中心',
+    shortEn: 'Membership & Entitlements',
+    descZh: 'C 端产品会员等级与功能权益矩阵、订阅有效期的生命周期管理、周期额度与永久加油包双桶配额账本中心',
+    descEn: 'Consumer membership tiers & feature entitlement matrix, subscription lifecycle management, and periodic/permanent dual-bucket quota ledger center.',
+  },
+  liesi: {
+    brandZh: '列肆',
+    brandEn: 'Liesi',
+    zh: '列肆 · 活动与营销中心',
+    en: 'Liesi · Campaigns & Growth',
+    shortZh: '活动与营销中心',
+    shortEn: 'Campaigns & Growth',
+    descZh: 'C 端新客与学术先锋营销活动、一码一用及公测通用兑换码批次核销、双边邀请裂变与跨服务权益发放中心',
+    descEn: 'Consumer launch & academic scholar campaigns, single-use and public promo redeem codes, bilateral referral growth, and automated reward fulfillment.',
   },
   'tianquan-shoubing': {
     brandZh: '身份与安全',
@@ -189,6 +221,13 @@ const GROUP_LABELS: Record<string, { zh: string; en: string }> = {
   '编排设计': { zh: '编排设计', en: 'Orchestration Design' },
   '运行监控': { zh: '运行监控', en: 'Runtime Monitoring' },
   '运维诊断': { zh: '运维诊断', en: 'Ops Diagnostics' },
+  // Tianshi (Zongren / Bodu / Liesi)
+  '用户治理': { zh: '用户治理', en: 'Customer Governance' },
+  '客户端与安全': { zh: '客户端与安全', en: 'Client Apps & Sessions' },
+  '会员与套餐': { zh: '会员与套餐', en: 'Plans & Subscriptions' },
+  '配额账本': { zh: '配额账本', en: 'Quota Wallets & Ledger' },
+  '营销增长': { zh: '营销增长', en: 'Campaigns & Growth' },
+  '兑换与裂变': { zh: '兑换与裂变', en: 'Redeem Codes & Referrals' },
 }
 
 export function localizeGroupLabel(rawGroup: string | undefined, isEn: boolean): string {
@@ -206,6 +245,9 @@ const PAGE_TITLES_BY_CODE: Record<string, { zh: string; en: string }> = {
   'yaoguang.workbench': { zh: '瑶光', en: 'Yaoguang' },
   'tianji.workbench': { zh: '天机', en: 'Tianji' },
   'tianxuan.workbench': { zh: '天璇', en: 'Tianxuan' },
+  'zongren.workbench': { zh: '宗人', en: 'Zongren' },
+  'bodu.workbench': { zh: '帛度', en: 'Bodu' },
+  'liesi.workbench': { zh: '列肆', en: 'Liesi' },
   'tianquan-shoubing.workbench': { zh: '身份与安全', en: 'Identity & Security' },
   'tianquan-jianshen.workbench': { zh: '权限治理', en: 'Permission Governance' },
   // Tianquan
@@ -317,6 +359,31 @@ const PAGE_TITLES_BY_CODE: Record<string, { zh: string; en: string }> = {
   'tianji.page.workerFailures': { zh: 'Worker 失败观察', en: 'Worker Failures' },
   'tianji.page.processReleases': { zh: '流程发布元数据', en: 'Release Metadata' },
   'tianji.page.processCorrelations': { zh: '流程关联查询', en: 'Process Correlations' },
+  // Tianshi — Zongren / Bodu / Liesi
+  'zongren.page.overview': { zh: '用户经营概览', en: 'Customer Overview' },
+  'zongren.overview': { zh: '用户经营概览', en: 'Customer Overview' },
+  'zongren.page.customers': { zh: 'C 端用户目录', en: 'Customer Directory' },
+  'zongren.customers': { zh: 'C 端用户目录', en: 'Customer Directory' },
+  'zongren.page.clients': { zh: '消费端应用接入', en: 'Client Apps (PKCE)' },
+  'zongren.clients': { zh: '消费端应用接入', en: 'Client Apps (PKCE)' },
+  'zongren.page.sessions': { zh: '在线设备与会话', en: 'Online Devices & Sessions' },
+  'zongren.sessions': { zh: '在线设备与会话', en: 'Online Devices & Sessions' },
+  'bodu.page.overview': { zh: '会员经营概览', en: 'Membership Overview' },
+  'bodu.overview': { zh: '会员经营概览', en: 'Membership Overview' },
+  'bodu.page.plans': { zh: '会员套餐与权益矩阵', en: 'Plans & Entitlement Matrix' },
+  'bodu.plans': { zh: '会员套餐与权益矩阵', en: 'Plans & Entitlement Matrix' },
+  'bodu.page.subscriptions': { zh: '会员订阅与发放', en: 'Subscriptions & Grants' },
+  'bodu.subscriptions': { zh: '会员订阅与发放', en: 'Subscriptions & Grants' },
+  'bodu.page.quotas': { zh: '额度钱包与流水账本', en: 'Quota Wallets & Ledger' },
+  'bodu.quotas': { zh: '额度钱包与流水账本', en: 'Quota Wallets & Ledger' },
+  'liesi.page.overview': { zh: '营销转化概览', en: 'Growth & Campaign Overview' },
+  'liesi.overview': { zh: '营销转化概览', en: 'Growth & Campaign Overview' },
+  'liesi.page.campaigns': { zh: '营销活动管理', en: 'Marketing Campaigns' },
+  'liesi.campaigns': { zh: '营销活动管理', en: 'Marketing Campaigns' },
+  'liesi.page.redeem': { zh: '兑换码批次与核销', en: 'Redeem Code Batches' },
+  'liesi.redeem': { zh: '兑换码批次与核销', en: 'Redeem Code Batches' },
+  'liesi.page.referrals': { zh: '邀请裂变与奖励日志', en: 'Referrals & Reward Logs' },
+  'liesi.referrals': { zh: '邀请裂变与奖励日志', en: 'Referrals & Reward Logs' },
 }
 
 const PAGE_TITLES_BY_ZH: Record<string, string> = Object.fromEntries(

@@ -228,7 +228,8 @@ export const loadManifest = async (
       }
       if (
         (platformKey === 'tianquan' || platformKey === 'tianshu' || platformKey === 'yuheng'
-          || platformKey === 'yaoguang' || platformKey === 'tianji' || platformKey === 'tianxuan')
+          || platformKey === 'yaoguang' || platformKey === 'tianji' || platformKey === 'tianxuan'
+          || platformKey === 'zongren' || platformKey === 'bodu' || platformKey === 'liesi')
         && !(platformKey in aligned)
       ) {
         aligned[platformKey] = {
