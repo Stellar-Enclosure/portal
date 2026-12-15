@@ -1,8 +1,15 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startApp } from 'wujie'
-import type { WorkbenchHost, WorkbenchPort } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import {
+  EmbeddedWorkbench,
+  type AppPageDescriptor,
+  type Presentation,
+  type WorkbenchHost,
+  type WorkbenchPort,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useOptionalWorkbenchNavigation, WorkbenchNavigationProvider, WorkbenchTabs } from '../app/workbench/WorkbenchTabs'
 import type { ChildContext } from '../bridge/context'
 import type { ChildManifest } from '../manifest/types'
@@ -291,5 +298,194 @@ describe('WorkbenchBridge host-child protocol (INTERNAL-001 to INTERNAL-005)', (
         checkLeave: () => ({ ok: true, dirty: false, pendingMutation: false, guardRevision: 0 }),
       }),
     ).toEqual({ ok: false, code: 'STALE_INSTANCE' })
+  })
+
+  it('closes an active detail tab after multiple navigations without superseding the neighbor tab presentation', async () => {
+    const pages: readonly AppPageDescriptor[] = [
+      {
+        pageId: 'tianshu.page.publishTasks',
+        pattern: '/publish-tasks',
+        label: '发布任务',
+        identityParams: [],
+        queryKeys: [],
+      },
+      {
+        pageId: 'tianshu.page.configs',
+        pattern: '/configs',
+        label: '配置项',
+        identityParams: [],
+        queryKeys: [],
+      },
+      {
+        pageId: 'tianshu.page.prompts.detail',
+        pattern: '/ai/prompts/:promptId',
+        label: '提示词详情',
+        identityParams: ['promptId'],
+        queryKeys: [],
+      },
+    ]
+
+    let capturedHost: WorkbenchHost | undefined
+    vi.mocked(startApp).mockImplementationOnce(async (options) => {
+      capturedHost = (options.props as { workbenchHost?: WorkbenchHost } | undefined)?.workbenchHost
+      options.afterMount?.(window)
+      return vi.fn()
+    })
+
+    const observedPresentations: Array<{
+      readonly mode: Presentation['mode']
+      readonly navigationId: number
+      readonly path?: string
+      readonly tabKey?: string
+    }> = []
+
+    function EmbeddedChildSimulator({ host }: { readonly host: WorkbenchHost }) {
+      const [currentPath, setCurrentPath] = useState('/__workbench/idle')
+      const [activeTabKey, setActiveTabKey] = useState<string | undefined>(undefined)
+      return (
+        <EmbeddedWorkbench
+          host={host}
+          status="ready"
+          pages={pages}
+          onPresent={async (presentation) => {
+            observedPresentations.push({
+              mode: presentation.mode,
+              navigationId: presentation.navigationId,
+              path: presentation.mode === 'show' ? presentation.target.path : undefined,
+              tabKey: presentation.mode === 'suspend' ? undefined : presentation.tabKey,
+            })
+            if (presentation.mode === 'close') {
+              if (activeTabKey === presentation.tabKey) {
+                await Promise.resolve()
+                setActiveTabKey(undefined)
+                setCurrentPath('/__workbench/idle')
+              }
+              return { ok: true }
+            }
+            if (presentation.mode === 'show') {
+              await Promise.resolve()
+              setActiveTabKey(presentation.tabKey)
+              setCurrentPath(presentation.target.path)
+            }
+            return { ok: true }
+          }}
+        >
+          <output data-testid="embedded-child-path">{currentPath}</output>
+        </EmbeddedWorkbench>
+      )
+    }
+
+    function IntegratedWorkbenchStage() {
+      const workbench = useOptionalWorkbenchNavigation()!
+      const location = useLocation()
+      const routeIntent = `${location.pathname}${location.search}`
+      const isTianshuActive = location.pathname.startsWith('/xingyuan/tianshu/')
+      const [mountedHost, setMountedHost] = useState<WorkbenchHost | undefined>(undefined)
+
+      return (
+        <>
+          <button type="button" onClick={() => workbench.openUrl('/xingyuan/tianshu/publish-tasks')}>
+            打开发布任务
+          </button>
+          <button type="button" onClick={() => workbench.openUrl('/xingyuan/tianshu/configs')}>
+            打开配置项
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              workbench.handleChildNavRequest('tianshu', {
+                requestId: 1,
+                mode: 'push',
+                target: { path: '/ai/prompts/101', search: '' },
+                title: '提示词详情 · 101',
+              })
+            }
+          >
+            查看详情101
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              workbench.handleChildNavRequest('tianshu', {
+                requestId: 2,
+                mode: 'push',
+                target: { path: '/ai/prompts/202', search: '' },
+                title: '提示词详情 · 202',
+              })
+            }
+          >
+            查看详情202
+          </button>
+          <WorkbenchTabs
+            tabs={workbench.state.tabs}
+            activeTabKey={workbench.state.activeTabKey}
+            onSelectFixed={() => workbench.openUrl('/')}
+            onSelectTab={(tab) => workbench.openUrl(tab.canonicalUrl)}
+            onCloseTab={workbench.closeTab}
+          />
+          <WujieChild
+            manifest={workbenchManifest}
+            context={{
+              ...baseContext,
+              routeIntent: isTianshuActive ? routeIntent : '/xingyuan/tianshu/workbench',
+            }}
+            active={isTianshuActive}
+            activeTabKey={isTianshuActive ? workbench.state.activeTabKey : undefined}
+            onState={(evt) => {
+              if (evt.type === 'MOUNTED' && capturedHost) {
+                setMountedHost(capturedHost)
+              }
+            }}
+            onCatalogUpdate={(update) => workbench.reportCatalog('tianshu', update)}
+            onNavigationRequest={(req) => workbench.handleChildNavRequest('tianshu', req)}
+            onPortReady={(port) => workbench.registerPort('tianshu', port)}
+          />
+          {mountedHost && <EmbeddedChildSimulator host={mountedHost} />}
+        </>
+      )
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <WorkbenchNavigationProvider>
+          <IntegratedWorkbenchStage />
+        </WorkbenchNavigationProvider>
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => expect(screen.getByTestId('embedded-child-path')).toBeInTheDocument())
+
+    // Open multiple tabs so Portal's global navigationId diverges significantly from child calls
+    fireEvent.click(screen.getByRole('button', { name: '打开发布任务' }))
+    await waitFor(() => expect(screen.getByTestId('embedded-child-path').textContent).toBe('/publish-tasks'))
+
+    fireEvent.click(screen.getByRole('button', { name: '打开配置项' }))
+    await waitFor(() => expect(screen.getByTestId('embedded-child-path').textContent).toBe('/configs'))
+
+    fireEvent.click(screen.getByRole('button', { name: '查看详情101' }))
+    await waitFor(() => expect(screen.getByTestId('embedded-child-path').textContent).toBe('/ai/prompts/101'))
+
+    // Close the active detail tab: neighbor tab (/configs) must NOT be rejected as SUPERSEDED or left blank on idle
+    fireEvent.click(screen.getByRole('button', { name: '关闭 提示词详情 · 101' }))
+    await waitFor(() => expect(screen.getByTestId('embedded-child-path').textContent).toBe('/configs'))
+
+    // Open another detail tab, switch back to /configs, close the inactive detail tab, and switch to /publish-tasks
+    fireEvent.click(screen.getByRole('button', { name: '查看详情202' }))
+    await waitFor(() => expect(screen.getByTestId('embedded-child-path').textContent).toBe('/ai/prompts/202'))
+
+    fireEvent.click(screen.getByRole('tab', { name: '配置项' }))
+    await waitFor(() => expect(screen.getByTestId('embedded-child-path').textContent).toBe('/configs'))
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭 提示词详情 · 202' }))
+    await waitFor(() => expect(screen.queryByRole('tab', { name: '提示词详情 · 202' })).not.toBeInTheDocument())
+    expect(screen.getByTestId('embedded-child-path').textContent).toBe('/configs')
+
+    fireEvent.click(screen.getByRole('tab', { name: '发布任务' }))
+    await waitFor(() => expect(screen.getByTestId('embedded-child-path').textContent).toBe('/publish-tasks'))
+
+    // Every delivered presentation must carry strictly monotonic navigationIds
+    for (let i = 1; i < observedPresentations.length; i += 1) {
+      expect(observedPresentations[i]!.navigationId).toBeGreaterThan(observedPresentations[i - 1]!.navigationId)
+    }
   })
 })

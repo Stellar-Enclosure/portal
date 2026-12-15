@@ -217,15 +217,25 @@ export const WujieChild = ({
       void Promise.resolve().then(destroy).then(reportCleaned, reportCleaned)
     }
 
-    const wrappedPort = (rawPort: WorkbenchPort): WorkbenchPort => ({
-      version: WORKBENCH_PROTOCOL_VERSION,
-      present: async (presentation: Presentation): Promise<BridgeResult> => {
+    const wrappedPort = (rawPort: WorkbenchPort): WorkbenchPort => {
+      let portNavigationSeq = 0
+      let presentChain: Promise<unknown> = Promise.resolve()
+
+      const runPresent = async (presentation: Presentation): Promise<BridgeResult> => {
         if (!isAlive() || boundPort !== rawPort) {
           return bridgeFail('STALE_INSTANCE')
         }
+        if (presentation.signal.aborted) {
+          return bridgeFail('SUPERSEDED')
+        }
+        const assignedNavigationId = ++portNavigationSeq
         const timerController = new AbortController()
         const onUpstreamAbort = () => timerController.abort()
         presentation.signal.addEventListener('abort', onUpstreamAbort, { once: true })
+        if (presentation.signal.aborted) {
+          presentation.signal.removeEventListener('abort', onUpstreamAbort)
+          return bridgeFail('SUPERSEDED')
+        }
         let timeoutId: ReturnType<typeof setTimeout> | undefined
         try {
           const timeoutPromise = new Promise<BridgeResult>((resolve) => {
@@ -235,7 +245,11 @@ export const WujieChild = ({
             }, WORKBENCH_PRESENT_TIMEOUT_MS)
           })
           return await Promise.race([
-            rawPort.present({ ...presentation, signal: timerController.signal }),
+            rawPort.present({
+              ...presentation,
+              navigationId: assignedNavigationId,
+              signal: timerController.signal,
+            }),
             timeoutPromise,
           ])
         } catch {
@@ -244,18 +258,36 @@ export const WujieChild = ({
           if (timeoutId !== undefined) clearTimeout(timeoutId)
           presentation.signal.removeEventListener('abort', onUpstreamAbort)
         }
-      },
-      checkLeave: (check: LeaveCheck): LeaveResult => {
-        if (!isAlive() || boundPort !== rawPort) {
-          return bridgeFail('STALE_INSTANCE')
-        }
-        try {
-          return rawPort.checkLeave(check)
-        } catch {
-          return bridgeFail('INVALID_INPUT')
-        }
-      },
-    })
+      }
+
+      return {
+        version: WORKBENCH_PROTOCOL_VERSION,
+        present: (presentation: Presentation): Promise<BridgeResult> => {
+          if (!isAlive() || boundPort !== rawPort) {
+            return Promise.resolve(bridgeFail('STALE_INSTANCE'))
+          }
+          if (presentation.signal.aborted) {
+            return Promise.resolve(bridgeFail('SUPERSEDED'))
+          }
+          const next = presentChain.then(
+            () => runPresent(presentation),
+            () => runPresent(presentation),
+          )
+          presentChain = next
+          return next
+        },
+        checkLeave: (check: LeaveCheck): LeaveResult => {
+          if (!isAlive() || boundPort !== rawPort) {
+            return bridgeFail('STALE_INSTANCE')
+          }
+          try {
+            return rawPort.checkLeave(check)
+          } catch {
+            return bridgeFail('INVALID_INPUT')
+          }
+        },
+      }
+    }
 
     const scopedHost: WorkbenchHost | undefined =
       manifest.contractVersion === 'workbench-1'
