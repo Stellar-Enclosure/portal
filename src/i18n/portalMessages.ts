@@ -251,6 +251,7 @@ const PAGE_TITLES_BY_CODE: Record<string, { zh: string; en: string }> = {
   'tianshu.page.operationLogs': { zh: '运行操作日志', en: 'Operation Audit' },
   // Tianxuan (DB menu codes + workbench-1 pageIds)
   'tianxuan.page.dashboard': { zh: '运行总览报表', en: 'Runtime Overview & Reports' },
+  'tianxuan.page.logs': { zh: '系统运行日志', en: 'System Runtime Logs' },
   'tianxuan.dashboard': { zh: '运行总览报表', en: 'Runtime Overview & Reports' },
   'tianxuan.page.dtp': { zh: '运行总览报表', en: 'Runtime Overview & Reports' },
   'tianxuan.page.dtp.executors': { zh: '线程池实例', en: 'Thread Pool Executors' },
