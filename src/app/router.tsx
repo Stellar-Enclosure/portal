@@ -122,6 +122,7 @@ const RequirePortalSession = ({children}: PropsWithChildren) => {
 
 const LIVE_WORKBENCH_HOME_APPS: ReadonlySet<PlatformKey> = new Set([
   'tianxuan',
+  'chuanshe',
   'zongren',
   'bodu',
   'liesi',

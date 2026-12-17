@@ -16,6 +16,7 @@ const ALL_PATH_WORKBENCHES = [
   'yaoguang',
   'tianji',
   'tianxuan',
+  'chuanshe',
   'zongren',
   'bodu',
   'liesi',

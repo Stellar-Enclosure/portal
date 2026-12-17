@@ -102,6 +102,16 @@ const APP_DISPLAY_NAMES: Record<
     descZh: 'Kubernetes 工作负载/服务发现/容器日志运行控制台、基础设施运维面板汇总、动态配置发布与动态线程池（DTP）实时治理中心',
     descEn: 'Kubernetes workloads, service discovery & pod logs runtime console, infrastructure ops consoles hub, dynamic configuration publishing, and Dynamic Thread Pool (DTP) governance center.',
   },
+  chuanshe: {
+    brandZh: '传舍',
+    brandEn: 'Chuanshe',
+    zh: '传舍 · 统一消息中心',
+    en: 'Chuanshe · Unified Message Center',
+    shortZh: '消息中心',
+    shortEn: 'Message Center',
+    descZh: '站内信与 SSE 实时推送、外发邮件、模拟短信与沙箱收件箱、Webhook 多管道消息治理中心',
+    descEn: 'Multi-channel messaging center covering In-App SSE inbox, external email, simulated SMS sandbox, and webhook delivery.',
+  },
   zongren: {
     brandZh: '宗人',
     brandEn: 'Zongren',
@@ -246,6 +256,7 @@ const PAGE_TITLES_BY_CODE: Record<string, { zh: string; en: string }> = {
   'yaoguang.workbench': { zh: '瑶光', en: 'Yaoguang' },
   'tianji.workbench': { zh: '天机', en: 'Tianji' },
   'tianxuan.workbench': { zh: '天璇', en: 'Tianxuan' },
+  'chuanshe.workbench': { zh: '传舍', en: 'Chuanshe' },
   'zongren.workbench': { zh: '宗人', en: 'Zongren' },
   'bodu.workbench': { zh: '帛度', en: 'Bodu' },
   'liesi.workbench': { zh: '列肆', en: 'Liesi' },
@@ -362,6 +373,11 @@ const PAGE_TITLES_BY_CODE: Record<string, { zh: string; en: string }> = {
   'tianji.page.workerFailures': { zh: 'Worker 失败观察', en: 'Worker Failures' },
   'tianji.page.processReleases': { zh: '流程发布元数据', en: 'Release Metadata' },
   'tianji.page.processCorrelations': { zh: '流程关联查询', en: 'Process Correlations' },
+  // Ziwei — Chuanshe Message Center
+  'chuanshe.page.overview': { zh: '消息运营概览', en: 'Message Overview' },
+  'chuanshe.page.templates': { zh: '消息模板', en: 'Message Templates' },
+  'chuanshe.page.dispatches': { zh: '投递与日志', en: 'Dispatches & Logs' },
+  'chuanshe.page.sandbox': { zh: '模拟与沙箱收件箱', en: 'Sandbox Inbox' },
   // Tianshi — Zongren / Bodu / Liesi
   'zongren.page.overview': { zh: '用户经营概览', en: 'Customer Overview' },
   'zongren.overview': { zh: '用户经营概览', en: 'Customer Overview' },

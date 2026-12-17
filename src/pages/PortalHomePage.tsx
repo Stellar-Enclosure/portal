@@ -111,6 +111,15 @@ export const PORTAL_PLATFORM_ITEMS: readonly PortalPlatformItem[] = [
     workbenchPath: '/xingyuan/tianxuan/workbench',
   },
   {
+    resourceKey: 'portal.menu.chuanshe',
+    key: 'chuanshe',
+    appName: '传舍',
+    domain: 'ziwei',
+    label: '消息中心',
+    path: '/xingyuan/chuanshe/overview',
+    workbenchPath: '/xingyuan/chuanshe/workbench',
+  },
+  {
     resourceKey: 'portal.menu.zongren',
     key: 'zongren',
     appName: '宗人',
@@ -182,6 +191,7 @@ function resolveTileVisual(fav: WorkspaceFavoriteItem): { bg: string; icon: Reac
   if (url.endsWith('/workbench')) {
     if (url.includes('/tianquan/')) return { bg, icon: <SafetyCertificateOutlined /> }
     if (url.includes('/tianxuan/')) return { bg, icon: <ControlOutlined /> }
+    if (url.includes('/chuanshe/')) return { bg, icon: <NotificationOutlined /> }
     if (url.includes('/tianshu/')) return { bg, icon: <SettingOutlined /> }
     if (url.includes('/yuheng/')) return { bg, icon: <ApiOutlined /> }
     if (url.includes('/yaoguang/')) return { bg, icon: <BookOutlined /> }
@@ -205,6 +215,7 @@ function resolveTileVisual(fav: WorkspaceFavoriteItem): { bg: string; icon: Reac
   if (url.includes('knowledge') || url.includes('yaoguang')) return { bg, icon: <BookOutlined /> }
   if (url.includes('process') || url.includes('tianji') || url.includes('run')) return { bg, icon: <DeploymentUnitOutlined /> }
   if (url.includes('tianxuan')) return { bg, icon: <ControlOutlined /> }
+  if (url.includes('chuanshe')) return { bg, icon: <NotificationOutlined /> }
   if (url.includes('zongren') || url.includes('customer')) return { bg, icon: <TeamOutlined /> }
   if (url.includes('bodu') || url.includes('plan') || url.includes('quota')) return { bg, icon: <CrownOutlined /> }
   if (url.includes('liesi') || url.includes('campaign') || url.includes('redeem') || url.includes('referral')) {

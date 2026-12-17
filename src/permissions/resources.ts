@@ -186,6 +186,18 @@ export const resources = defineResources([
     }
   },
   {
+    "key": "portal.menu.chuanshe",
+    "type": "MENU",
+    "target": {
+      "route": "/xingyuan/chuanshe/workbench"
+    },
+    "access": "PUBLIC",
+    "i18n": {
+      "pageCode": "portal.web.permissions",
+      "labelKey": "portal.menu.chuanshe"
+    }
+  },
+  {
     "key": "portal.menu.zongren",
     "type": "MENU",
     "target": {
@@ -346,6 +358,14 @@ export const messages = defineMessages([
     "defaultLocale": "en-US",
     "defaults": {
       "en-US": "tianxuan"
+    }
+  },
+  {
+    "pageCode": "portal.web.permissions",
+    "key": "portal.menu.chuanshe",
+    "defaultLocale": "en-US",
+    "defaults": {
+      "en-US": "chuanshe"
     }
   },
   {

@@ -43,6 +43,7 @@ import { isPlatformKey, type PlatformKey } from '../manifest/types'
 import { PORTAL_PLATFORM_ITEMS } from '../pages/PortalHomePage'
 import { resources } from '../permissions/resources'
 import { ProfileAvatar } from '../pages/PortalProfilePage'
+import { PortalInboxBell } from './PortalInboxBell'
 import {
   WorkbenchNavigationProvider,
   WorkbenchTabs,
@@ -561,6 +562,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
   const isChildBusinessPage =
     resolvedKind === 'app-page' ||
     activeWorkbenchKey === 'tianxuan' ||
+    activeWorkbenchKey === 'chuanshe' ||
     activeWorkbenchKey === 'zongren' ||
     activeWorkbenchKey === 'bodu' ||
     activeWorkbenchKey === 'liesi' ||
@@ -647,6 +649,14 @@ function PortalShellInner({ children }: PropsWithChildren) {
             </Typography.Text>
           </div>
           <div className="portal-brandbar-right">
+            {user && (
+              <PortalInboxBell
+                key={`${session.tenantId ?? '1'}:${user.subject ?? user.username ?? 'user'}`}
+                userKey={`${session.tenantId ?? '1'}:${user.subject ?? user.username ?? 'user'}`}
+                isEn={isEn}
+                onOpenUrl={(url) => workbench.openUrl(url)}
+              />
+            )}
             {user ? (
               <Dropdown menu={{ items: userMenuItems, triggerSubMenuAction: 'click' }} trigger={['click']}
                 placement="bottomRight" autoFocus open={userMenuOpen} onOpenChange={setUserMenuOpen}>
@@ -724,7 +734,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
                   selectedKeys={
                     activeWorkbenchKey === 'tianxuan'
                       ? ['/xingyuan/tianxuan/dashboard']
-                      : activeWorkbenchKey === 'zongren' || activeWorkbenchKey === 'bodu' || activeWorkbenchKey === 'liesi'
+                      : activeWorkbenchKey === 'chuanshe' || activeWorkbenchKey === 'zongren' || activeWorkbenchKey === 'bodu' || activeWorkbenchKey === 'liesi'
                         ? [`/xingyuan/${activeWorkbenchKey}/overview`]
                         : []
                   }
@@ -736,7 +746,7 @@ function PortalShellInner({ children }: PropsWithChildren) {
                       return
                     }
                     if (
-                      (activeWorkbenchKey === 'zongren' || activeWorkbenchKey === 'bodu' || activeWorkbenchKey === 'liesi') &&
+                      (activeWorkbenchKey === 'chuanshe' || activeWorkbenchKey === 'zongren' || activeWorkbenchKey === 'bodu' || activeWorkbenchKey === 'liesi') &&
                       key === `/xingyuan/${activeWorkbenchKey}/overview`
                     ) {
                       workbench.openUrl(`/xingyuan/${activeWorkbenchKey}/workbench`)

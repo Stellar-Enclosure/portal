@@ -7,6 +7,7 @@ export const PLATFORM_KEY_LIST = [
   'yaoguang',
   'tianji',
   'tianxuan',
+  'chuanshe',
   'zongren',
   'bodu',
   'liesi',
