@@ -281,7 +281,11 @@ const PAGE_TITLES_BY_CODE: Record<string, { zh: string; en: string }> = {
   'tianquan.page.announcements': { zh: '公告管理', en: 'Announcements' },
   // Tianshu
   'tianshu.page.siAgents': { zh: 'Agent 注册', en: 'Agent Registry' },
+  'tianshu.page.siAgents.new': { zh: '新建 Agent', en: 'Register Agent' },
+  'tianshu.page.siAgents.detail': { zh: '编辑 Agent', en: 'Edit Agent' },
   'tianshu.page.siMcps': { zh: 'MCP 注册', en: 'MCP Registry' },
+  'tianshu.page.siMcps.new': { zh: '新建 MCP 服务', en: 'Register MCP Server' },
+  'tianshu.page.siMcps.detail': { zh: '编辑 MCP 服务', en: 'Edit MCP Server' },
   'tianshu.page.bizs': { zh: '业务域管理', en: 'Business Domains' },
   'tianshu.page.envs': { zh: '环境管理', en: 'Environments' },
   'tianshu.page.apps': { zh: '应用管理', en: 'Applications' },
