@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PortalInboxBell } from './PortalInboxBell'
 
@@ -16,7 +16,7 @@ describe('PortalInboxBell', () => {
     vi.restoreAllMocks()
   })
 
-  it('loads unread count, opens drawer, marks item read, and navigates via actionUrl', async () => {
+  it('opens detail modal with rendered Markdown, marks message read, and does not navigate to dispatches', async () => {
     const onOpenUrl = vi.fn()
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
@@ -48,10 +48,11 @@ describe('PortalInboxBell', () => {
                 sourceType: 'AGENT',
                 sourceRefId: 'run-1',
                 category: 'AGENT',
-                severity: 'INFO',
+                severity: 'WARNING',
                 title: '智能体已完成：季度报告',
-                bodyText: '报告已生成，点击查看详情',
-                actionUrl: '/agent',
+                bodyText:
+                  '## 执行摘要\n\n- 完成 **核心指标** 汇总\n- 任务编码：`job-2026`\n\n[安全文档](https://example.org/doc) [危险链接](javascript:alert(1))',
+                actionUrl: '/xingyuan/chuanshe/dispatches',
                 read: false,
                 createdAt: '2026-12-17T06:00:00Z',
               },
@@ -74,11 +75,30 @@ describe('PortalInboxBell', () => {
       expect(screen.getByText('智能体已完成：季度报告')).toBeInTheDocument()
     })
 
+    // No unauthorized jump button to chuanshe admin console
+    expect(screen.queryByText('前往传舍消息中心')).not.toBeInTheDocument()
+
     fireEvent.click(screen.getByText('智能体已完成：季度报告'))
 
     await waitFor(() => {
-      expect(onOpenUrl).toHaveBeenCalledWith('/agent')
+      expect(screen.getByTestId('portal-inbox-detail-modal')).toBeInTheDocument()
     })
+
+    const detail = screen.getByTestId('portal-inbox-detail-modal')
+    expect(within(detail).getByRole('heading', { name: '执行摘要', level: 2 })).toBeInTheDocument()
+    expect(within(detail).getByText('核心指标').tagName).toBe('STRONG')
+    expect(within(detail).getByText('job-2026').tagName).toBe('CODE')
+
+    const safeLink = within(detail).getByRole('link', { name: '安全文档' })
+    expect(safeLink).toHaveAttribute('href', 'https://example.org/doc')
+    expect(safeLink).toHaveAttribute('rel', 'noopener noreferrer')
+
+    // javascript: link is neutralized to inert text
+    expect(within(detail).queryByRole('link', { name: '危险链接' })).not.toBeInTheDocument()
+    expect(within(detail).getByText(/危险链接/)).toBeInTheDocument()
+
+    // Clicking message NEVER jumps to dispatches/admin pages
+    expect(onOpenUrl).not.toHaveBeenCalled()
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/m%3A101/read'),
       expect.objectContaining({ method: 'POST' }),

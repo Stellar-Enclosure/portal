@@ -2,8 +2,10 @@ import { BellOutlined, CheckOutlined, ReloadOutlined } from '@ant-design/icons'
 import {
   Badge,
   Button,
+  Divider,
   Drawer,
   Empty,
+  Modal,
   Segmented,
   Space,
   Spin,
@@ -12,6 +14,7 @@ import {
   message,
 } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { MarkdownContent, markdownToPlainText } from '../components/MarkdownContent'
 
 export interface StaffInboxMessage {
   readonly itemId: string
@@ -48,7 +51,7 @@ interface UnreadEnvelope {
 export interface PortalInboxBellProps {
   readonly userKey: string
   readonly isEn: boolean
-  readonly onOpenUrl: (url: string) => void
+  readonly onOpenUrl?: (url: string) => void
 }
 
 const API_BASE = '/chuanshe/api/v1/chuanshe/staff/inbox'
@@ -87,8 +90,9 @@ function sourceLabel(src: string, isEn: boolean): string {
   }
 }
 
-export function PortalInboxBell({ userKey, isEn, onOpenUrl }: PortalInboxBellProps) {
+export function PortalInboxBell({ userKey, isEn }: PortalInboxBellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [selectedMessage, setSelectedMessage] = useState<StaffInboxMessage | null>(null)
   const [filterTab, setFilterTab] = useState<string>('ALL')
   const [unreadCount, setUnreadCount] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -251,7 +255,8 @@ export function PortalInboxBell({ userKey, isEn, onOpenUrl }: PortalInboxBellPro
     return () => controller.abort()
   }, [drawerOpen, filterTab, loadInboxItems])
 
-  const handleMarkRead = async (item: StaffInboxMessage) => {
+  const handleOpenMessage = async (item: StaffInboxMessage) => {
+    setSelectedMessage(item)
     if (!item.read) {
       const token = await resolveBearerToken()
       if (token) {
@@ -265,16 +270,15 @@ export function PortalInboxBell({ userKey, isEn, onOpenUrl }: PortalInboxBellPro
             setItems((prev) =>
               prev.map((m) => (m.itemId === item.itemId ? { ...m, read: true } : m)),
             )
+            setSelectedMessage((prev) =>
+              prev && prev.itemId === item.itemId ? { ...prev, read: true } : prev,
+            )
             setUnreadCount((prev) => Math.max(0, prev - 1))
           }
         } catch {
           // ignore
         }
       }
-    }
-    if (item.actionUrl && item.actionUrl.startsWith('/')) {
-      setDrawerOpen(false)
-      onOpenUrl(item.actionUrl)
     }
   }
 
@@ -368,7 +372,7 @@ export function PortalInboxBell({ userKey, isEn, onOpenUrl }: PortalInboxBellPro
               <Button
                 key={item.itemId}
                 type="text"
-                onClick={() => void handleMarkRead(item)}
+                onClick={() => void handleOpenMessage(item)}
                 style={{
                   height: 'auto',
                   padding: '10px 12px',
@@ -408,25 +412,57 @@ export function PortalInboxBell({ userKey, isEn, onOpenUrl }: PortalInboxBellPro
                   ellipsis={{ rows: 2 }}
                   style={{ marginBottom: 0, fontSize: 13 }}
                 >
-                  {item.bodyText}
+                  {markdownToPlainText(item.bodyText)}
                 </Typography.Paragraph>
               </Button>
             ))}
           </div>
         )}
-
-        <div style={{ marginTop: 16, textAlign: 'center' }}>
-          <Button
-            type="link"
-            onClick={() => {
-              setDrawerOpen(false)
-              onOpenUrl('/xingyuan/chuanshe/workbench')
-            }}
-          >
-            {isEn ? 'Open Chuanshe Message Center' : '前往传舍消息中心'}
-          </Button>
-        </div>
       </Drawer>
+
+      <Modal
+        open={selectedMessage !== null}
+        width={680}
+        centered
+        destroyOnHidden
+        title={selectedMessage?.title ?? ''}
+        onCancel={() => setSelectedMessage(null)}
+        footer={
+          <Button type="primary" onClick={() => setSelectedMessage(null)}>
+            {isEn ? 'Close' : '关闭'}
+          </Button>
+        }
+      >
+        {selectedMessage && (
+          <div data-testid="portal-inbox-detail-modal">
+            <Space wrap size={6} style={{ marginBottom: 4 }}>
+              <Tag color={severityColor(selectedMessage.severity)} style={{ marginInlineEnd: 0 }}>
+                {sourceLabel(selectedMessage.sourceType, isEn)}
+              </Tag>
+              {selectedMessage.severity && (
+                <Tag color={severityColor(selectedMessage.severity)} style={{ marginInlineEnd: 0 }}>
+                  {selectedMessage.severity}
+                </Tag>
+              )}
+              {selectedMessage.category && selectedMessage.category !== 'GENERAL' && (
+                <Tag style={{ marginInlineEnd: 0 }}>{selectedMessage.category}</Tag>
+              )}
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {selectedMessage.createdAt
+                  ? new Date(selectedMessage.createdAt).toLocaleString()
+                  : ''}
+              </Typography.Text>
+            </Space>
+            <Divider style={{ margin: '10px 0 12px' }} />
+            <div style={{ maxHeight: '60vh', overflowY: 'auto', paddingRight: 4 }}>
+              <MarkdownContent
+                content={selectedMessage.bodyText}
+                emptyText={isEn ? 'No content' : '暂无正文内容'}
+              />
+            </div>
+          </div>
+        )}
+      </Modal>
     </>
   )
 }
